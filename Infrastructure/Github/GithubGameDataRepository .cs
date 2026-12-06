@@ -254,6 +254,18 @@ namespace Infrastructure.Github
         private static Dictionary<string, ItemData>? _cachedItemTable;
         private static readonly SemaphoreSlim _uniEquipLock = new(1, 1);
         private static readonly SemaphoreSlim _itemTableLock = new(1, 1);
+        private static HandbookInfoTable? _cachedHandbookTable;
+        private static readonly SemaphoreSlim _handbookLock = new(1, 1);
+        private static HandbookInfoTable? _cachedHandbookTableCN;
+        private static readonly SemaphoreSlim _handbookCnLock = new(1, 1);
+        private static SkinTable? _cachedSkinTable;
+        private static readonly SemaphoreSlim _skinLock = new(1, 1);
+        private static SkinTable? _cachedSkinTableCN;
+        private static readonly SemaphoreSlim _skinCnLock = new(1, 1);
+        private static CharWordTable? _cachedCharWordTable;
+        private static readonly SemaphoreSlim _charWordLock = new(1, 1);
+        private static CharWordTable? _cachedCharWordTableCN;
+        private static readonly SemaphoreSlim _charWordCnLock = new(1, 1);
 
         private async Task<Dictionary<string, T>?> LoadTableAsync<T>(string localPath, string filePrefix, string schemaFileName)
         {
@@ -432,9 +444,9 @@ namespace Infrastructure.Github
             _logger.LogInformation("[GetCharactersAsync] Fetched total character raw entries: {Count}", response.Count);
 
             var filtered = response
-                .Where(x => x.Key.StartsWith("char_") 
-                         && !string.IsNullOrWhiteSpace(x.Value.Name) 
-                         && x.Value.Name != "???" 
+                .Where(x => x.Key.StartsWith("char_")
+                         && !string.IsNullOrWhiteSpace(x.Value.Name)
+                         && x.Value.Name != "???"
                          && !x.Value.Name.StartsWith("???"))
                 .ToDictionary(x => x.Key, x => new Character
                 {
@@ -442,8 +454,8 @@ namespace Infrastructure.Github
                     Name = x.Value.Name,
                     Rarity = string.IsNullOrEmpty(x.Value.Rarity) ? "TIER_1" : x.Value.Rarity,
                     Profession = x.Value.Profession,
-                    SubProfessionId = !string.IsNullOrEmpty(x.Value.SubProfessionId) 
-                        ? x.Value.SubProfessionId 
+                    SubProfessionId = !string.IsNullOrEmpty(x.Value.SubProfessionId)
+                        ? x.Value.SubProfessionId
                         : (subProfLookup != null && subProfLookup.TryGetValue(x.Key, out var sp) ? sp : null),
                     NationId = x.Value.NationId,
                     Position = x.Value.Position,
@@ -852,6 +864,388 @@ namespace Infrastructure.Github
             }
         }
 
+        public async Task<HandbookInfoTable?> GetHandbookInfoTableAsync()
+        {
+            if (_cachedHandbookTable != null)
+            {
+                return _cachedHandbookTable;
+            }
+
+            await _handbookLock.WaitAsync();
+            try
+            {
+                if (_cachedHandbookTable != null)
+                {
+                    return _cachedHandbookTable;
+                }
+
+                string localpath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "handbook_info_table.json");
+                var opts = new JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true
+                };
+
+                // 1. Check local disk cache
+                if (File.Exists(localpath))
+                {
+                    try
+                    {
+                        var json = await File.ReadAllTextAsync(localpath, Encoding.UTF8);
+                        var table = JsonSerializer.Deserialize<HandbookInfoTable>(json, opts);
+                        if (table?.HandbookDict != null && table.HandbookDict.Count > 0)
+                        {
+                            _logger.LogInformation("[GetHandbookInfoTableAsync] Loaded {Count} handbook entries from local cache.", table.HandbookDict.Count);
+                            _cachedHandbookTable = table;
+                            return table;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "[GetHandbookInfoTableAsync] Local cache corrupt or unreadable. Will re-download.");
+                    }
+                }
+
+                // 2. Download from Kengxxiao YoStar EN gamedata
+                try
+                {
+                    string rawUrl = "https://raw.githubusercontent.com/Kengxxiao/ArknightsGameData_YoStar/main/en_US/gamedata/excel/handbook_info_table.json";
+                    _logger.LogInformation("[GetHandbookInfoTableAsync] Fetching handbook table from {Url}...", rawUrl);
+
+                    var json = await _httpClient.GetStringAsync(rawUrl);
+                    var table = JsonSerializer.Deserialize<HandbookInfoTable>(json, opts);
+
+                    if (table?.HandbookDict != null && table.HandbookDict.Count > 0)
+                    {
+                        await File.WriteAllTextAsync(localpath, json, Encoding.UTF8);
+                        _cachedHandbookTable = table;
+                        _logger.LogInformation("[GetHandbookInfoTableAsync] Successfully downloaded and cached {Count} handbook entries.", table.HandbookDict.Count);
+                        return table;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "[GetHandbookInfoTableAsync] Failed to download handbook table from remote source.");
+                }
+
+                return null;
+            }
+            finally
+            {
+                _handbookLock.Release();
+            }
+        }
+
+        public async Task<HandbookInfoTable?> GetHandbookInfoTableCNAsync()
+        {
+            if (_cachedHandbookTableCN != null)
+            {
+                return _cachedHandbookTableCN;
+            }
+
+            await _handbookCnLock.WaitAsync();
+            try
+            {
+                if (_cachedHandbookTableCN != null)
+                {
+                    return _cachedHandbookTableCN;
+                }
+
+                string localpath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "handbook_info_table_cn.json");
+                var opts = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+
+                if (File.Exists(localpath) && File.GetLastWriteTime(localpath) > DateTime.Now.AddDays(-1))
+                {
+                    _logger.LogInformation("[Cache Hit] Loading local cache for handbook_info_table_cn from: {LocalPath}", localpath);
+                    var cachedJson = await File.ReadAllTextAsync(localpath, Encoding.UTF8);
+                    _cachedHandbookTableCN = JsonSerializer.Deserialize<HandbookInfoTable>(cachedJson, opts);
+                    if (_cachedHandbookTableCN != null)
+                    {
+                        return _cachedHandbookTableCN;
+                    }
+                }
+
+                try
+                {
+                    string rawUrl = "https://raw.githubusercontent.com/Kengxxiao/ArknightsGameData/master/zh_CN/gamedata/excel/handbook_info_table.json";
+                    _logger.LogInformation("[GetHandbookInfoTableCNAsync] Fetching CN handbook table from {Url}...", rawUrl);
+
+                    var json = await _httpClient.GetStringAsync(rawUrl);
+                    var table = JsonSerializer.Deserialize<HandbookInfoTable>(json, opts);
+
+                    if (table?.HandbookDict != null && table.HandbookDict.Count > 0)
+                    {
+                        await File.WriteAllTextAsync(localpath, json, Encoding.UTF8);
+                        _cachedHandbookTableCN = table;
+                        _logger.LogInformation("[GetHandbookInfoTableCNAsync] Successfully downloaded and cached {Count} CN handbook entries.", table.HandbookDict.Count);
+                        return table;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "[GetHandbookInfoTableCNAsync] Failed to download CN handbook table from remote source.");
+                }
+
+                return null;
+            }
+            finally
+            {
+                _handbookCnLock.Release();
+            }
+        }
+
+        public async Task<SkinTable?> GetSkinTableAsync()
+        {
+            if (_cachedSkinTable != null)
+            {
+                return _cachedSkinTable;
+            }
+
+            await _skinLock.WaitAsync();
+            try
+            {
+                if (_cachedSkinTable != null)
+                {
+                    return _cachedSkinTable;
+                }
+
+                string localpath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "skin_table.json");
+                var opts = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+
+                if (File.Exists(localpath) && File.GetLastWriteTime(localpath) > DateTime.Now.AddDays(-1))
+                {
+                    _logger.LogInformation("[Cache Hit] Loading local cache for skin_table from: {LocalPath}", localpath);
+                    var cachedJson = await File.ReadAllTextAsync(localpath, Encoding.UTF8);
+                    _cachedSkinTable = JsonSerializer.Deserialize<SkinTable>(cachedJson, opts);
+                    if (_cachedSkinTable != null)
+                    {
+                        return _cachedSkinTable;
+                    }
+                }
+
+                try
+                {
+                    string rawUrl = "https://raw.githubusercontent.com/Kengxxiao/ArknightsGameData_YoStar/main/en_US/gamedata/excel/skin_table.json";
+                    _logger.LogInformation("[GetSkinTableAsync] Fetching skin table from {Url}...", rawUrl);
+
+                    var json = await _httpClient.GetStringAsync(rawUrl);
+                    var table = JsonSerializer.Deserialize<SkinTable>(json, opts);
+
+                    if (table?.CharSkins != null && table.CharSkins.Count > 0)
+                    {
+                        await File.WriteAllTextAsync(localpath, json, Encoding.UTF8);
+                        _cachedSkinTable = table;
+                        _logger.LogInformation("[GetSkinTableAsync] Successfully downloaded and cached {Count} skin entries.", table.CharSkins.Count);
+                        return table;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "[GetSkinTableAsync] Failed to download skin table from remote source.");
+                }
+
+                return null;
+            }
+            finally
+            {
+                _skinLock.Release();
+            }
+        }
+
+        public async Task<SkinTable?> GetSkinTableCNAsync()
+        {
+            if (_cachedSkinTableCN != null)
+            {
+                return _cachedSkinTableCN;
+            }
+
+            await _skinCnLock.WaitAsync();
+            try
+            {
+                if (_cachedSkinTableCN != null)
+                {
+                    return _cachedSkinTableCN;
+                }
+
+                string localpath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "skin_table_cn.json");
+                var opts = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+
+                if (File.Exists(localpath) && File.GetLastWriteTime(localpath) > DateTime.Now.AddDays(-1))
+                {
+                    _logger.LogInformation("[Cache Hit] Loading local cache for skin_table_cn from: {LocalPath}", localpath);
+                    var cachedJson = await File.ReadAllTextAsync(localpath, Encoding.UTF8);
+                    _cachedSkinTableCN = JsonSerializer.Deserialize<SkinTable>(cachedJson, opts);
+                    if (_cachedSkinTableCN != null)
+                    {
+                        return _cachedSkinTableCN;
+                    }
+                }
+
+                try
+                {
+                    string rawUrl = "https://raw.githubusercontent.com/Kengxxiao/ArknightsGameData/master/zh_CN/gamedata/excel/skin_table.json";
+                    _logger.LogInformation("[GetSkinTableCNAsync] Fetching CN skin table from {Url}...", rawUrl);
+
+                    var json = await _httpClient.GetStringAsync(rawUrl);
+                    var table = JsonSerializer.Deserialize<SkinTable>(json, opts);
+
+                    if (table?.CharSkins != null && table.CharSkins.Count > 0)
+                    {
+                        await File.WriteAllTextAsync(localpath, json, Encoding.UTF8);
+                        _cachedSkinTableCN = table;
+                        _logger.LogInformation("[GetSkinTableCNAsync] Successfully downloaded and cached {Count} CN skin entries.", table.CharSkins.Count);
+                        return table;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "[GetSkinTableCNAsync] Failed to download CN skin table from remote source.");
+                }
+
+                return null;
+            }
+            finally
+            {
+                _skinCnLock.Release();
+            }
+        }
+
+        public async Task<CharWordTable?> GetCharWordTableAsync()
+        {
+            if (_cachedCharWordTable != null)
+            {
+                return _cachedCharWordTable;
+            }
+
+            await _charWordLock.WaitAsync();
+            try
+            {
+                if (_cachedCharWordTable != null)
+                {
+                    return _cachedCharWordTable;
+                }
+
+                string localpath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "charword_table.json");
+                var opts = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+
+                if (File.Exists(localpath) && File.GetLastWriteTime(localpath) > DateTime.Now.AddDays(-1))
+                {
+                    try
+                    {
+                        _logger.LogInformation("[Cache Hit] Loading local cache for charword_table from: {LocalPath}", localpath);
+                        var cachedJson = await File.ReadAllTextAsync(localpath, Encoding.UTF8);
+                        var table = JsonSerializer.Deserialize<CharWordTable>(cachedJson, opts);
+                        if (table?.CharWords != null && table.CharWords.Count > 0)
+                        {
+                            _cachedCharWordTable = table;
+                            return table;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "[GetCharWordTableAsync] Corrupt local cache. Re-downloading...");
+                    }
+                }
+
+                string[] urls = [
+                    "https://raw.githubusercontent.com/ArknightsAssets/ArknightsGamedata/master/en/gamedata/excel/charword_table.json",
+                    "https://raw.githubusercontent.com/Kengxxiao/ArknightsGameData_YoStar/main/en_US/gamedata/excel/charword_table.json"
+                ];
+
+                foreach (var url in urls)
+                {
+                    try
+                    {
+                        _logger.LogInformation("[GetCharWordTableAsync] Fetching voice table from {Url}...", url);
+                        var json = await _httpClient.GetStringAsync(url);
+                        var table = JsonSerializer.Deserialize<CharWordTable>(json, opts);
+                        if (table?.CharWords != null && table.CharWords.Count > 0)
+                        {
+                            await File.WriteAllTextAsync(localpath, json, Encoding.UTF8);
+                            _cachedCharWordTable = table;
+                            _logger.LogInformation("[GetCharWordTableAsync] Successfully downloaded and cached {Count} voice lines.", table.CharWords.Count);
+                            return table;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "[GetCharWordTableAsync] Failed to fetch from {Url}, trying next...", url);
+                    }
+                }
+
+                return null;
+            }
+            finally
+            {
+                _charWordLock.Release();
+            }
+        }
+
+        public async Task<CharWordTable?> GetCharWordTableCNAsync()
+        {
+            if (_cachedCharWordTableCN != null)
+            {
+                return _cachedCharWordTableCN;
+            }
+
+            await _charWordCnLock.WaitAsync();
+            try
+            {
+                if (_cachedCharWordTableCN != null)
+                {
+                    return _cachedCharWordTableCN;
+                }
+
+                string localpath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "charword_table_cn.json");
+                var opts = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+
+                if (File.Exists(localpath) && File.GetLastWriteTime(localpath) > DateTime.Now.AddDays(-1))
+                {
+                    try
+                    {
+                        _logger.LogInformation("[Cache Hit] Loading local cache for charword_table_cn from: {LocalPath}", localpath);
+                        var cachedJson = await File.ReadAllTextAsync(localpath, Encoding.UTF8);
+                        var table = JsonSerializer.Deserialize<CharWordTable>(cachedJson, opts);
+                        if (table?.CharWords != null && table.CharWords.Count > 0)
+                        {
+                            _cachedCharWordTableCN = table;
+                            return table;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "[GetCharWordTableCNAsync] Corrupt local CN cache. Re-downloading...");
+                    }
+                }
+
+                try
+                {
+                    string rawUrl = "https://raw.githubusercontent.com/Kengxxiao/ArknightsGameData/master/zh_CN/gamedata/excel/charword_table.json";
+                    _logger.LogInformation("[GetCharWordTableCNAsync] Fetching CN voice table from {Url}...", rawUrl);
+
+                    var json = await _httpClient.GetStringAsync(rawUrl);
+                    var table = JsonSerializer.Deserialize<CharWordTable>(json, opts);
+
+                    if (table?.CharWords != null && table.CharWords.Count > 0)
+                    {
+                        await File.WriteAllTextAsync(localpath, json, Encoding.UTF8);
+                        _cachedCharWordTableCN = table;
+                        _logger.LogInformation("[GetCharWordTableCNAsync] Successfully downloaded and cached {Count} CN voice lines.", table.CharWords.Count);
+                        return table;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "[GetCharWordTableCNAsync] Failed to download CN voice table from remote source.");
+                }
+
+                return null;
+            }
+            finally
+            {
+                _charWordCnLock.Release();
+            }
+        }
+
         public async Task ResetCache()
         {
             _cachedCharacters = null;
@@ -862,6 +1256,12 @@ namespace Infrastructure.Github
             _cachedUniEquipMissions = null;
             _cachedBattleEquipData = null;
             _cachedItemTable = null;
+            _cachedHandbookTable = null;
+            _cachedHandbookTableCN = null;
+            _cachedSkinTable = null;
+            _cachedSkinTableCN = null;
+            _cachedCharWordTable = null;
+            _cachedCharWordTableCN = null;
             _memoryDirectoryCache = null;
 
             string localpath1 = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "character_table.json");
@@ -871,6 +1271,12 @@ namespace Infrastructure.Github
             string localpath4Missions = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "uniequip_mission_table.json");
             string localpath5 = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "battle_equip_table.json");
             string localpathItem = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "item_table.json");
+            string localpathHandbook = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "handbook_info_table.json");
+            string localpathHandbookCn = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "handbook_info_table_cn.json");
+            string localpathSkin = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "skin_table.json");
+            string localpathSkinCn = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "skin_table_cn.json");
+            string localpathCharWord = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "charword_table.json");
+            string localpathCharWordCn = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "charword_table_cn.json");
             // NOTE: range_table.json contains static game definitions (72 entries, invariant across game updates).
             // Newer .bytes files cannot be decoded via flatc, so the static local cache must NOT be deleted.
 
@@ -910,6 +1316,36 @@ namespace Infrastructure.Github
             {
                 File.Delete(localpathItem);
                 _logger.LogInformation("[ResetCache] Deleted local cache: item_table.json");
+            }
+            if (File.Exists(localpathHandbook))
+            {
+                File.Delete(localpathHandbook);
+                _logger.LogInformation("[ResetCache] Deleted local cache: handbook_info_table.json");
+            }
+            if (File.Exists(localpathHandbookCn))
+            {
+                File.Delete(localpathHandbookCn);
+                _logger.LogInformation("[ResetCache] Deleted local cache: handbook_info_table_cn.json");
+            }
+            if (File.Exists(localpathSkin))
+            {
+                File.Delete(localpathSkin);
+                _logger.LogInformation("[ResetCache] Deleted local cache: skin_table.json");
+            }
+            if (File.Exists(localpathSkinCn))
+            {
+                File.Delete(localpathSkinCn);
+                _logger.LogInformation("[ResetCache] Deleted local cache: skin_table_cn.json");
+            }
+            if (File.Exists(localpathCharWord))
+            {
+                File.Delete(localpathCharWord);
+                _logger.LogInformation("[ResetCache] Deleted local cache: charword_table.json");
+            }
+            if (File.Exists(localpathCharWordCn))
+            {
+                File.Delete(localpathCharWordCn);
+                _logger.LogInformation("[ResetCache] Deleted local cache: charword_table_cn.json");
             }
 
             _logger.LogInformation("[ResetCache] Fetching fresh data from GitHub...");

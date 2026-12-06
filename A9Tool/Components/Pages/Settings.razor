@@ -1,6 +1,9 @@
 @page "/settings"
 @inject IJSRuntime JS
 @inject Core.Services.ImageService ImageService
+@inject Core.Services.StoryService StoryService
+@inject Core.Services.CharacterService CharacterService
+@inject A9Tool.Services.LoadingStateService LoadingService
 @inject NavigationManager Nav
 
 <div class="prts-settings-viewport">
@@ -21,7 +24,7 @@
             <button class="settings-tab-action @(activeTab == "audio" ? "active" : "")" @onclick='() => activeTab = "audio"'>
                 <span>🔊</span> Audio & BGM
             </button>
-            <button class="settings-tab-action @(activeTab == "cache" ? "active" : "")" @onclick='() => activeTab = "cache"'>
+            <button class="settings-tab-action @(activeTab == "cache" ? "active" : "")" @onclick="OpenCacheTab">
                 <span>💾</span> Storage & Cache
             </button>
             <button class="settings-tab-action @(activeTab == "about" ? "active" : "")" @onclick='() => activeTab = "about"'>
@@ -109,15 +112,22 @@
             else if (activeTab == "cache")
             {
                 <div class="settings-section-title">OFFLINE DISK CACHE MANAGEMENT</div>
-                <p class="settings-section-desc">Manage cached Operator portraits and story archives for high-speed offline access:</p>
+                <p class="settings-section-desc">Manage cached Operator portraits, story scripts, and PRTS game data tables for high-speed offline access:</p>
+
+                @if (!string.IsNullOrEmpty(cacheStatusMessage))
+                {
+                    <div style="margin-bottom: 14px; padding: 8px 14px; background: rgba(16, 185, 129, 0.14); border-left: 3px solid #10b981; color: #10b981; font-size: 12.5px; font-weight: 700;">
+                        ✔ @cacheStatusMessage
+                    </div>
+                }
 
                 <div class="setting-item-row">
                     <div>
-                        <div class="setting-item-name">Story Archive Cache (Story Logs & Avatars)</div>
-                        <div class="setting-item-desc">Cached Main Theme chapters EP 00 -> EP 14</div>
+                        <div class="setting-item-name">Story Archive Cache (Scripts, Summaries & Review Catalog)</div>
+                        <div class="setting-item-desc">Cached story scripts, skip synopses, and timeline catalog on local disk</div>
                     </div>
                     <div style="display:flex; align-items:center; gap:12px;">
-                        <span class="setting-tag">14 Chapters (3.2 MB)</span>
+                        <span class="setting-tag">@storyFileCount Files (@storySizeMb.ToString("0.00") MB)</span>
                         <button class="cache-clear-btn" @onclick="ClearStoryCache">PURGE CACHE</button>
                     </div>
                 </div>
@@ -128,8 +138,30 @@
                         <div class="setting-item-desc">Pre-cached portraits synced from Aceship & GitHub CDNs</div>
                     </div>
                     <div style="display:flex; align-items:center; gap:12px;">
-                        <span class="setting-tag">@imageCount Images (@imageSizeMb MB)</span>
+                        <span class="setting-tag">@imageCount Images (@imageSizeMb.ToString("0.00") MB)</span>
                         <button class="cache-clear-btn" @onclick="ClearImageCache">PURGE IMAGES</button>
+                    </div>
+                </div>
+
+                <div class="setting-item-row">
+                    <div>
+                        <div class="setting-item-name">Chibi 2D Spine Animation Cache (WebGL .skel / .atlas / .png)</div>
+                        <div class="setting-item-desc">Cached live 2D chibi combat and dormitory rigs on local SSD with 50MB LRU limit</div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:12px;">
+                        <span class="setting-tag">@chibiSizeMb.ToString("0.00") MB / 50.00 MB</span>
+                        <button class="cache-clear-btn" @onclick="ClearChibiCache">PURGE CHIBI CACHE</button>
+                    </div>
+                </div>
+
+                <div class="setting-item-row">
+                    <div>
+                        <div class="setting-item-name">PRTS Game Data Tables (Operators, Skills, Modules & Items)</div>
+                        <div class="setting-item-desc">Purge local FlatBuffers JSON tables and re-synchronize latest data from GitHub</div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:12px;">
+                        <span class="setting-tag">JSON / FLATBUFFERS</span>
+                        <button class="cache-clear-btn" @onclick="ResetGameDataCache">RESET &amp; SYNC DATA</button>
                     </div>
                 </div>
             }
@@ -159,8 +191,41 @@
     private string currentTheme = "light";
     private bool autoPlayBgm = true;
 
-    private int imageCount = 286;
-    private double imageSizeMb = 48.5;
+    private int storyFileCount = 0;
+    private double storySizeMb = 0.0;
+    private int imageCount = 0;
+    private double imageSizeMb = 0.0;
+    private double chibiSizeMb = 0.0;
+    private string? cacheStatusMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshCacheStatsAsync();
+    }
+
+    private async Task OpenCacheTab()
+    {
+        activeTab = "cache";
+        cacheStatusMessage = null;
+        await RefreshCacheStatsAsync();
+    }
+
+    private async Task RefreshCacheStatsAsync()
+    {
+        storyFileCount = StoryService.GetStoryCacheFileCount();
+        storySizeMb = Math.Round(StoryService.GetStoryCacheSizeBytes() / (1024.0 * 1024.0), 2);
+        imageCount = await ImageService.GetCachedFileCountAsync();
+        imageSizeMb = Math.Round(await ImageService.GetCacheSizeBytesAsync() / (1024.0 * 1024.0), 2);
+        try
+        {
+            var sizeStr = await JS.InvokeAsync<string>("eval", "(window.ChibiCache ? window.ChibiCache.getSizeMB() : '0.0')");
+            if (double.TryParse(sizeStr, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var sizeVal))
+            {
+                chibiSizeMb = sizeVal;
+            }
+        }
+        catch { }
+    }
 
     private async Task SetTheme(string theme)
     {
@@ -179,14 +244,50 @@
         ");
     }
 
-    private void ClearStoryCache()
+    private async Task ClearStoryCache()
     {
-        // Notification placeholder
+        await StoryService.ClearStoryOfflineCacheAsync();
+        await RefreshCacheStatsAsync();
+        cacheStatusMessage = "Story archive cache (disk & memory) has been purged.";
     }
 
-    private void ClearImageCache()
+    private async Task ClearImageCache()
     {
-        imageCount = 0;
-        imageSizeMb = 0.0;
+        await ImageService.ClearCacheAsync();
+        await RefreshCacheStatsAsync();
+        cacheStatusMessage = "Operator portrait & splash image cache has been purged.";
+    }
+
+    private async Task ClearChibiCache()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("eval", "(window.ChibiCache ? window.ChibiCache.clearAll() : Promise.resolve())");
+            await RefreshCacheStatsAsync();
+            cacheStatusMessage = "Chibi 2D Spine WebGL animation cache has been purged.";
+        }
+        catch { }
+    }
+
+    private async Task ResetGameDataCache()
+    {
+        cacheStatusMessage = null;
+        LoadingService.Show("PRTS CACHE RESET", "PURGING LOCAL TABLES & SYNCHRONIZING LATEST GAME DATA FROM GITHUB...", 35);
+        try
+        {
+            await CharacterService.ResetCache();
+            try
+            {
+                await JS.InvokeVoidAsync("eval", "(window.ChibiCache ? window.ChibiCache.clearAll() : Promise.resolve())");
+            }
+            catch { }
+            LoadingService.UpdateProgress(95, "GAME DATA TABLES & CHIBI CACHE SYNCHRONIZED SUCCESSFULLY.");
+            await RefreshCacheStatsAsync();
+            cacheStatusMessage = "PRTS game data & Chibi 2D Spine cache reset and synchronized with GitHub.";
+        }
+        finally
+        {
+            LoadingService.Hide();
+        }
     }
 }

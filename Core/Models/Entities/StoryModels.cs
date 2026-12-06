@@ -38,6 +38,62 @@ namespace Core.Models.Entities
     }
 
     /// <summary>
+    /// Reading order navigation mode (inspired by Timo's Arknights Story Reader).
+    /// </summary>
+    public enum ReadingOrderMode
+    {
+        StorylineOrder,     // 14 Official Storylines & Faction Arcs with Crossings/Prerequisites
+        ReleaseOrder,       // Chronological Game Release Order (Year 1 -> Year 7+)
+        TimelineOrder       // Terra Historical / Chronological Lore Order
+    }
+
+    /// <summary>
+    /// Cross-storyline prerequisite or connection node from official storyline graph.
+    /// </summary>
+    public class StoryCrossLink
+    {
+        public string TargetEventId { get; set; } = string.Empty;
+        public string TargetEventTitle { get; set; } = string.Empty;
+        public string TargetLineAbbr { get; set; } = string.Empty;
+        public string UnlockCondition { get; set; } = string.Empty;
+    }
+
+    /// <summary>
+    /// Vietnamese Lore Recap / Summary YouTube video metadata from @enitocin.
+    /// </summary>
+    public class LoreVideoItem
+    {
+        public string VideoId { get; set; } = string.Empty;
+        public string Title { get; set; } = string.Empty;
+        public string ChannelName { get; set; } = "Enitocin";
+        public string PublishedAt { get; set; } = string.Empty;
+        public string MatchedEventKey { get; set; } = string.Empty;
+        public string Category { get; set; } = string.Empty;
+
+        [JsonIgnore]
+        public string EmbedUrl => $"https://www.youtube.com/embed/{VideoId}?enablejsapi=1&rel=0";
+
+        [JsonIgnore]
+        public string WatchUrl => $"https://www.youtube.com/watch?v={VideoId}";
+
+        [JsonIgnore]
+        public string ThumbnailUrl => $"https://img.youtube.com/vi/{VideoId}/hqdefault.jpg";
+    }
+
+    /// <summary>
+    /// Represents one of the 14 official Arknights Storyline tracks (e.g. For Tomorrow, The Ark, Glimpse of the Depths).
+    /// </summary>
+    public class OfficialStorylineTrack
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Abbr { get; set; } = string.Empty;
+        public string TypeLabel { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string RegionSubtitle { get; set; } = string.Empty;
+        public List<StoryNode> Nodes { get; set; } = [];
+    }
+
+    /// <summary>
     /// Represents a single node on the 3-tier timeline tree or archive catalog.
     /// </summary>
     public class StoryNode
@@ -58,6 +114,17 @@ namespace Core.Models.Entities
         public string? DefaultBgmKey { get; set; }
         public string? YouTubePvId { get; set; }
         public int SortOrder { get; set; }
+
+        // Reading Order & StoryMap metadata
+        public int? ReleaseYear { get; set; }
+        public long ReleaseTimestamp { get; set; }
+        public int? TimelineOrderIndex { get; set; }
+        public string? ReadingOrderNote { get; set; }
+        public bool IsOptionalInOrder { get; set; }
+        public string? StorylineArcName { get; set; }
+        public string? PrerequisiteHint { get; set; }
+        public List<StoryCrossLink> CrossLinks { get; set; } = [];
+        public LoreVideoItem? LoreVideo { get; set; }
 
         public List<StoryEpisodeInfo> Episodes { get; set; } = [];
         public List<StoryNode> ChildRecords { get; set; } = [];

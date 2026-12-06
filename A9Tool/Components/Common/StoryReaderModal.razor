@@ -5,7 +5,7 @@
 
 @if (IsOpen && Bundle != null)
 {
-    <div class="vn-modal-overlay @(IsShakeActive ? "vn-screen-shake" : "")">
+    <div class="vn-modal-overlay @(IsShakeActive ? "vn-screen-shake" : "")" tabindex="0" @onkeydown="HandleKeyDown">
         <!-- Floating Control Toolbar -->
         <header class="vn-toolbar">
             <div class="vn-toolbar-left">
@@ -206,6 +206,14 @@
                         </div>
                     }
                 </div>
+            </div>
+
+            <!-- Preload upcoming VN sprites & background CGs for zero-flicker transitions -->
+            <div style="display:none;" aria-hidden="true">
+                @foreach (var preloadUrl in GetUpcomingImageUrls())
+                {
+                    <img src="@preloadUrl" alt="" />
+                }
             </div>
 
             <!-- Dialogue History Log Modal -->
@@ -455,13 +463,19 @@
         {
             if (CurrentMode == StoryDisplayMode.LightNovel) return "Silent Reading (BGM Muted)";
             if (IsMuted) return "Audio Muted";
-            return CurrentLine?.BgmTrackTitle ?? Bundle?.InitialBgmTitle ?? "Rhodes Island Ambient";
+            if (CurrentLine != null)
+            {
+                return !string.IsNullOrEmpty(CurrentLine.BgmAudioUrl)
+                    ? (CurrentLine.BgmTrackTitle ?? "OST Track")
+                    : "Silence (Immersive Ambience)";
+            }
+            return Bundle?.InitialBgmTitle ?? "Rhodes Island Ambient";
         }
     }
 
     private string? CurrentBgmUrl =>
         (CurrentMode == StoryDisplayMode.VisualNovel)
-            ? (CurrentLine?.BgmAudioUrl ?? Bundle?.InitialBgmUrl)
+            ? (CurrentLine != null ? CurrentLine.BgmAudioUrl : Bundle?.InitialBgmUrl)
             : null;
 
     protected override async Task OnParametersSetAsync()
@@ -796,6 +810,16 @@
                         player = document.createElement('audio');
                         player.id = 'a9-story-bgm-audio';
                         player.loop = true;
+                        player.onerror = function() {{
+                            var fallback = 'https://arknights.timo.beer/game/en/audio/sound_beta_2/music/avg/m_avg_normal_loop.mp3';
+                            if (player.src !== fallback) {{
+                                player.setAttribute('data-curr-src', fallback);
+                                player.src = fallback;
+                                player.load();
+                                var fp = player.play();
+                                if (fp !== undefined) fp.catch(function(){{}});
+                            }}
+                        }};
                         document.body.appendChild(player);
                     }}
                     player.volume = 0.35;
@@ -825,6 +849,64 @@
         {
             await PlayBgmAsync();
         }
+    }
+
+    private IEnumerable<string> GetUpcomingImageUrls()
+    {
+        if (Bundle == null || Bundle.Lines.Count == 0) yield break;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int maxLookahead = Math.Min(Bundle.Lines.Count - 1, CurrentIndex + 4);
+        for (int i = CurrentIndex + 1; i <= maxLookahead; i++)
+        {
+            var line = Bundle.Lines[i];
+            if (!string.IsNullOrEmpty(line.IllustrationUrl) && seen.Add(line.IllustrationUrl))
+                yield return line.IllustrationUrl;
+            if (!string.IsNullOrEmpty(line.BackgroundCgUrl) && seen.Add(line.BackgroundCgUrl))
+                yield return line.BackgroundCgUrl;
+            if (!string.IsNullOrEmpty(line.LeftCharacterSpriteUrl) && seen.Add(line.LeftCharacterSpriteUrl))
+                yield return line.LeftCharacterSpriteUrl;
+            if (!string.IsNullOrEmpty(line.RightCharacterSpriteUrl) && seen.Add(line.RightCharacterSpriteUrl))
+                yield return line.RightCharacterSpriteUrl;
+        }
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            await Close();
+            return;
+        }
+
+        if (CurrentMode == StoryDisplayMode.VisualNovel && !ShowLog)
+        {
+            if (e.Key == " " || e.Key == "ArrowRight" || e.Key == "Enter")
+            {
+                await HandleStageClick();
+            }
+            else if (e.Key == "ArrowLeft")
+            {
+                AdvancePrev();
+                await PlayBgmAsync();
+            }
+        }
+    }
+
+    private void AdvancePrev()
+    {
+        if (Bundle == null || Bundle.Lines.Count == 0 || CurrentIndex <= 0) return;
+        while (CurrentIndex > 0)
+        {
+            CurrentIndex--;
+            var prevLine = CurrentLine;
+            if (prevLine != null && ShouldRenderLine(prevLine))
+            {
+                TriggerCurrentLineEffect();
+                StateHasChanged();
+                return;
+            }
+        }
+        StateHasChanged();
     }
 
     private async Task HandleStageClick()
@@ -1001,6 +1083,11 @@
     .wiki-scene-tag,
     .bgm-cue-btn {
         border-radius: 2px !important;
+    }
+
+    .wiki-transcript-item {
+        content-visibility: auto;
+        contain-intrinsic-size: auto 56px;
     }
 
     /* Doctor Decision Styling in Light Novel mode */

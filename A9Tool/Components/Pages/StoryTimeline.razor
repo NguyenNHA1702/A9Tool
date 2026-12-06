@@ -1,6 +1,7 @@
 @page "/story"
 @using System.Text.Json
 @using Core.Models.Entities
+@using Core.Services
 @inject StoryService StoryService
 @inject IJSRuntime JS
 @inject ILogger<StoryTimeline> Logger
@@ -13,14 +14,17 @@
     <header class="ak-story-topbar">
         <div class="topbar-left">
             <span class="story-terminal-tag">// PRTS CHRONICLES</span>
-            <span class="story-terminal-title">TIMELINE & VISUAL NOVEL ARCHIVES</span>
+            <span class="story-terminal-title">TIMELINE & ARCHIVES</span>
         </div>
 
         <div class="topbar-search">
-            <span class="search-ico">🔍</span>
+            <svg class="search-ico-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="6.5" cy="6.5" r="4.5"></circle>
+                <line x1="10" y1="10" x2="14" y2="14"></line>
+            </svg>
             <input type="text" 
                    class="topbar-search-input" 
-                   placeholder="Search story, event, chapter code (e.g. EP00, Babel, Lone Trail, GT-1)..." 
+                   placeholder="Search story, event, chapter code..." 
                    @bind="EventSearchQuery" 
                    @bind:event="oninput" />
             @if (!string.IsNullOrWhiteSpace(EventSearchQuery))
@@ -30,17 +34,59 @@
         </div>
 
         <div class="topbar-right">
+            <!-- 3-Mode Reading Order Switcher (PRTS Segmented Control) -->
+            <div class="reading-order-mode-switcher" title="Switch Reading Order Method">
+                <button class="ro-mode-btn @(CurrentOrderMode == ReadingOrderMode.StorylineOrder ? "active" : "")"
+                        @onclick="() => SetOrderMode(ReadingOrderMode.StorylineOrder)">
+                    <span class="ro-mode-glyph">◈</span>
+                    <span>STORYLINES</span>
+                </button>
+                <button class="ro-mode-btn @(CurrentOrderMode == ReadingOrderMode.ReleaseOrder ? "active" : "")"
+                        @onclick="() => SetOrderMode(ReadingOrderMode.ReleaseOrder)">
+                    <span class="ro-mode-glyph">◷</span>
+                    <span>RELEASE ORDER</span>
+                </button>
+                <button class="ro-mode-btn @(CurrentOrderMode == ReadingOrderMode.TimelineOrder ? "active" : "")"
+                        @onclick="() => SetOrderMode(ReadingOrderMode.TimelineOrder)">
+                    <span class="ro-mode-glyph">⏳</span>
+                    <span>TIMELINE ORDER</span>
+                </button>
+            </div>
+
+            <!-- Enitocin Lore Hub Button (63 Videos across 10 Playlists) -->
+            <button class="ak-enitocin-hub-btn @(ActiveStoryLine == "enitocin_hub" && CurrentOrderMode == ReadingOrderMode.StorylineOrder ? "active" : "")" 
+                    @onclick='() => SelectStoryLine("enitocin_hub")' 
+                    title="Open Enitocin Lore Hub (63 videos across 10 playlists)">
+                <span class="enitocin-hub-icon">📺</span>
+                <span class="enitocin-hub-text">LORE HUB</span>
+                <span class="enitocin-hub-badge">63</span>
+            </button>
+
             <!-- Movements Button (Bookmarks & Reading Progress) -->
             <button class="ak-movements-btn @(showBookmarksDrawer ? "active" : "")" 
                     @onclick="ToggleBookmarksDrawer" 
                     title="Reading Bookmarks & History">
-                <span class="movements-icon">🗂</span>
-                <span class="movements-text">Movements</span>
+                <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <rect x="2" y="3" width="12" height="10" rx="1"></rect>
+                    <line x1="2" y1="7" x2="14" y2="7"></line>
+                </svg>
+                <span class="movements-text">MOVEMENTS</span>
                 @if (SavedBookmarks.Count > 0)
                 {
                     <span class="movements-badge">@SavedBookmarks.Count</span>
                 }
             </button>
+
+            <!-- Reset Progress Button -->
+            @if (SavedBookmarks.Count > 0 || ActiveSession != null)
+            {
+                <button class="ak-clear-progress-btn" 
+                        @onclick="PromptClearAllProgress" 
+                        title="Clear all reading bookmarks and session progress">
+                    <span class="clear-icon">🗑</span>
+                    <span class="clear-text">RESET PROGRESS</span>
+                </button>
+            }
         </div>
     </header>
 
@@ -58,45 +104,99 @@
                     <span class="node-bullet-ring"></span>
                 </div>
                 <div class="node-label-box">
-                    <div class="node-type-label">Main Story <span class="node-sub-sep">/ Main Theme</span></div>
+                    <div class="node-type-label">MAIN THEME</div>
                     <div class="node-name-label">
                         @if (ActiveStoryLine == "main")
                         {
                             <span class="node-rook-icon">‹ ♜ ›</span>
                         }
-                        For Tomorrow
+                        Main Theme (Ep 0–16)
                     </div>
                 </div>
             </div>
 
-            <!-- 2. Story Line · RL (The Ark / Rhine Lab) -->
+            <!-- 2. Story Line · RI (Rhodes Island & Babel) -->
+            <div class="storyline-node-item @(ActiveStoryLine == "ri" ? "active" : "")" @onclick='() => SelectStoryLine("ri")'>
+                <div class="node-bullet-box"><span class="node-bullet-core"></span><span class="node-bullet-ring"></span></div>
+                <div class="node-label-box">
+                    <div class="node-type-label">Story Line • RI</div>
+                    <div class="node-name-label">Babel &amp; Rhodes Island</div>
+                </div>
+            </div>
+
+            <!-- 3. Story Line · RL (The Ark / Rhine Lab) -->
             <div class="storyline-node-item @(ActiveStoryLine == "rl" ? "active" : "")" @onclick='() => SelectStoryLine("rl")'>
                 <div class="node-bullet-box"><span class="node-bullet-core"></span><span class="node-bullet-ring"></span></div>
                 <div class="node-label-box">
                     <div class="node-type-label">Story Line • RL</div>
-                    <div class="node-name-label">The Ark</div>
+                    <div class="node-name-label">The Ark (Rhine Lab)</div>
                 </div>
             </div>
 
-            <!-- 3. Story Line · UR (Wildfire / Ursus) -->
-            <div class="storyline-node-item @(ActiveStoryLine == "ur" ? "active" : "")" @onclick='() => SelectStoryLine("ur")'>
+            <!-- 4. Story Line · AE (Glimpse of the Depths / Aegir & Seaborn) -->
+            <div class="storyline-node-item @(ActiveStoryLine == "ae" ? "active" : "")" @onclick='() => SelectStoryLine("ae")'>
                 <div class="node-bullet-box"><span class="node-bullet-core"></span><span class="node-bullet-ring"></span></div>
                 <div class="node-label-box">
-                    <div class="node-type-label">Story Line • UR</div>
-                    <div class="node-name-label">Wildfire</div>
+                    <div class="node-type-label">Story Line • AE</div>
+                    <div class="node-name-label">Glimpse of the Depths</div>
                 </div>
             </div>
 
-            <!-- 4. Story Line · LA (The Blessed / Laterano) -->
+            <!-- 5. Story Line · TA (Flames of Tara / Dublinn) -->
+            <div class="storyline-node-item @(ActiveStoryLine == "ta" ? "active" : "")" @onclick='() => SelectStoryLine("ta")'>
+                <div class="node-bullet-box"><span class="node-bullet-core"></span><span class="node-bullet-ring"></span></div>
+                <div class="node-label-box">
+                    <div class="node-type-label">Story Line • TA</div>
+                    <div class="node-name-label">Flames of Tara (Dublinn)</div>
+                </div>
+            </div>
+
+            <!-- 4. Story Line · SU (Through the Ages / Yan & Sui) -->
+            <div class="storyline-node-item @(ActiveStoryLine == "su" ? "active" : "")" @onclick='() => SelectStoryLine("su")'>
+                <div class="node-bullet-box"><span class="node-bullet-core"></span><span class="node-bullet-ring"></span></div>
+                <div class="node-label-box">
+                    <div class="node-type-label">Story Line • SU</div>
+                    <div class="node-name-label">Through the Ages (Sui)</div>
+                </div>
+            </div>
+
+            <!-- 5. Story Line · KA (Under the Neon / Kazimierz) -->
+            <div class="storyline-node-item @(ActiveStoryLine == "ka" ? "active" : "")" @onclick='() => SelectStoryLine("ka")'>
+                <div class="node-bullet-box"><span class="node-bullet-core"></span><span class="node-bullet-ring"></span></div>
+                <div class="node-label-box">
+                    <div class="node-type-label">Story Line • KA</div>
+                    <div class="node-name-label">Under the Neon</div>
+                </div>
+            </div>
+
+            <!-- 6. Story Line · LE (Spire Mirages / Leithanien) -->
+            <div class="storyline-node-item @(ActiveStoryLine == "le" ? "active" : "")" @onclick='() => SelectStoryLine("le")'>
+                <div class="node-bullet-box"><span class="node-bullet-core"></span><span class="node-bullet-ring"></span></div>
+                <div class="node-label-box">
+                    <div class="node-type-label">Story Line • LE</div>
+                    <div class="node-name-label">Spire Mirages</div>
+                </div>
+            </div>
+
+            <!-- 7. Story Line · LA (The Blessed / Laterano) -->
             <div class="storyline-node-item @(ActiveStoryLine == "la" ? "active" : "")" @onclick='() => SelectStoryLine("la")'>
                 <div class="node-bullet-box"><span class="node-bullet-core"></span><span class="node-bullet-ring"></span></div>
                 <div class="node-label-box">
                     <div class="node-type-label">Story Line • LA</div>
-                    <div class="node-name-label">The Blessed</div>
+                    <div class="node-name-label">The Blessed (Laterano)</div>
                 </div>
             </div>
 
-            <!-- 5. Story Line · KJ (Snow and Silver Steel / Kjerag) -->
+            <!-- 8. Story Line · SI (Sette Colli's Sprouts / Siracusa) -->
+            <div class="storyline-node-item @(ActiveStoryLine == "si" ? "active" : "")" @onclick='() => SelectStoryLine("si")'>
+                <div class="node-bullet-box"><span class="node-bullet-core"></span><span class="node-bullet-ring"></span></div>
+                <div class="node-label-box">
+                    <div class="node-type-label">Story Line • SI</div>
+                    <div class="node-name-label">Sette Colli's Sprouts</div>
+                </div>
+            </div>
+
+            <!-- 9. Story Line · KJ (Snow and Silver Steel / Kjerag) -->
             <div class="storyline-node-item @(ActiveStoryLine == "kj" ? "active" : "")" @onclick='() => SelectStoryLine("kj")'>
                 <div class="node-bullet-box"><span class="node-bullet-core"></span><span class="node-bullet-ring"></span></div>
                 <div class="node-label-box">
@@ -105,25 +205,34 @@
                 </div>
             </div>
 
-            <!-- 6. Story Line · SI (Siracusa / Il Siracusano) -->
-            <div class="storyline-node-item @(ActiveStoryLine == "si" ? "active" : "")" @onclick='() => SelectStoryLine("si")'>
+            <!-- 10. Story Line · UR (Wildfire / Ursus) -->
+            <div class="storyline-node-item @(ActiveStoryLine == "ur" ? "active" : "")" @onclick='() => SelectStoryLine("ur")'>
                 <div class="node-bullet-box"><span class="node-bullet-core"></span><span class="node-bullet-ring"></span></div>
                 <div class="node-label-box">
-                    <div class="node-type-label">Story Line • SI</div>
-                    <div class="node-name-label">Siracusa</div>
+                    <div class="node-type-label">Story Line • UR</div>
+                    <div class="node-name-label">Wildfire (Ursus)</div>
                 </div>
             </div>
 
-            <!-- 7. Story Line · KA (Near Light / Kazimierz) -->
-            <div class="storyline-node-item @(ActiveStoryLine == "ka" ? "active" : "")" @onclick='() => SelectStoryLine("ka")'>
+            <!-- 11. Game Modes: Integrated Strategies (IS 1-5) & Reclamation Algorithm -->
+            <div class="storyline-node-item @(ActiveStoryLine == "gamemodes" ? "active" : "")" @onclick='() => SelectStoryLine("gamemodes")'>
                 <div class="node-bullet-box"><span class="node-bullet-core"></span><span class="node-bullet-ring"></span></div>
                 <div class="node-label-box">
-                    <div class="node-type-label">Story Line • KA</div>
-                    <div class="node-name-label">Near Light</div>
+                    <div class="node-type-label">ROGUELIKE &amp; SANDBOX</div>
+                    <div class="node-name-label">IS #1–#5 &amp; Sandbox</div>
                 </div>
             </div>
 
-            <!-- 8. Special Operations & Intermezzi -->
+            <!-- 12. Collaborations (R6S • Monster Hunter • Luo Xiaohei) -->
+            <div class="storyline-node-item @(ActiveStoryLine == "collab" ? "active" : "")" @onclick='() => SelectStoryLine("collab")'>
+                <div class="node-bullet-box"><span class="node-bullet-core"></span><span class="node-bullet-ring"></span></div>
+                <div class="node-label-box">
+                    <div class="node-type-label">COLLABORATION</div>
+                    <div class="node-name-label">R6S • MonHun • Xiaohei</div>
+                </div>
+            </div>
+
+            <!-- 12. Special Operations & Intermezzi -->
             <div class="storyline-node-item @(ActiveStoryLine == "special" ? "active" : "")" @onclick='() => SelectStoryLine("special")'>
                 <div class="node-bullet-box"><span class="node-bullet-core"></span><span class="node-bullet-ring"></span></div>
                 <div class="node-label-box">
@@ -132,7 +241,7 @@
                 </div>
             </div>
 
-            <!-- 9. Public Affairs & Vignettes -->
+            <!-- 13. Public Affairs & Vignettes -->
             <div class="storyline-node-item @(ActiveStoryLine == "public" ? "active" : "")" @onclick='() => SelectStoryLine("public")'>
                 <div class="node-bullet-box"><span class="node-bullet-core"></span><span class="node-bullet-ring"></span></div>
                 <div class="node-label-box">
@@ -141,12 +250,32 @@
                 </div>
             </div>
 
-            <!-- 10. Personnel Archives -->
-            <div class="storyline-node-item @(ActiveStoryLine == "personnel" ? "active" : "")" @onclick='() => SelectStoryLine("personnel")'>
+            <!-- 14. Personnel Archives -->
+            <div class="storyline-node-item @(ActiveStoryLine == "personnel" && CurrentOrderMode == ReadingOrderMode.StorylineOrder ? "active" : "")" @onclick='() => SelectStoryLine("personnel")'>
                 <div class="node-bullet-box"><span class="node-bullet-core"></span><span class="node-bullet-ring"></span></div>
                 <div class="node-label-box">
                     <div class="node-type-label">DOSSIERS</div>
                     <div class="node-name-label">Personnel Records</div>
+                </div>
+            </div>
+
+            <!-- 15. Enitocin Lore Archives (63 Videos across 10 Playlists) -->
+            <div class="storyline-node-item enitocin-rail-item @(ActiveStoryLine == "enitocin_hub" && CurrentOrderMode == ReadingOrderMode.StorylineOrder ? "active" : "")" 
+                 @onclick='() => SelectStoryLine("enitocin_hub")'
+                 title="Enitocin Lore Summary &amp; Analysis Archive @@enitocin (63 Videos)">
+                <div class="node-bullet-box">
+                    <span class="node-bullet-core enitocin-bullet"></span>
+                    <span class="node-bullet-ring"></span>
+                </div>
+                <div class="node-label-box">
+                    <div class="node-type-label">LORE ARCHIVES <span class="node-sub-sep">/ @@ENITOCIN</span></div>
+                    <div class="node-name-label enitocin-name">
+                        @if (ActiveStoryLine == "enitocin_hub" && CurrentOrderMode == ReadingOrderMode.StorylineOrder)
+                        {
+                            <span class="node-rook-icon">‹ 📺 ›</span>
+                        }
+                        Enitocin Lore Hub (63)
+                    </div>
                 </div>
             </div>
         </aside>
@@ -154,19 +283,186 @@
         <!-- RIGHT / CENTER SECTION: Act Subheader & Vertical Chapter Cards Grid -->
         <main class="ak-chapter-carousel-stage">
             
-            @if (ActiveStoryLine != "personnel")
+            @if (ActiveStoryLine == "enitocin_hub" && CurrentOrderMode == ReadingOrderMode.StorylineOrder)
             {
-                <!-- Act Subheader -->
+                <!-- ENITOCIN LORE HUB (All 10 Playlists & 63 Videos) -->
+                <div class="ak-act-indicator-box enitocin-hub-header-box">
+                    <div class="act-logo-tag enitocin-logo-tag">PRTS // LORE HUB</div>
+                    <div class="act-title-tag">ENITOCIN ARCHIVES // ALL 63 ARKNIGHTS LORE SUMMARY &amp; ANALYSIS VIDEOS</div>
+                    <div class="enitocin-header-links">
+                        <button class="act-tab-pill enitocin-sub-pill" @onclick='() => OpenExternalUrl(LoreVideoService.EnitocinChannelUrl)'>
+                            SUBSCRIBE @@ENITOCIN ↗
+                        </button>
+                        <button class="act-tab-pill enitocin-sub-pill" @onclick='() => OpenExternalUrl("https://www.youtube.com/@@enitocin/playlists")'>
+                            10 PLAYLISTS YOUTUBE ↗
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Creator Recognition Showcase -->
+                <div class="enitocin-showcase-banner">
+                    <div class="showcase-icon-col">
+                        <svg viewBox="0 0 24 24" width="34" height="34" fill="#f43f5e">
+                            <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
+                        </svg>
+                    </div>
+                    <div class="showcase-text-col">
+                        <div class="showcase-header-row">
+                            <span class="showcase-name">ENITOCIN</span>
+                            <span class="showcase-badge">VIETNAMESE ARKNIGHTS LORE CREATOR</span>
+                            <span class="showcase-verified">✓ EXCLUSIVE LORE ARCHIVE</span>
+                        </div>
+                        <p class="showcase-body">
+                            All 63 videos across 10 official playlists integrated: 17 Main Story chapters (Ep 0–16), 18 Side Stories, Monster Hunter Collab, 3 Integrated Strategies modes, and 24 Terra World Lore episodes.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Theater Player (if active video selected) -->
+                @if (_activeEnitocinPlayerVideo != null)
+                {
+                    <div class="enitocin-theater-player-box">
+                        <div class="theater-player-header">
+                            <div class="theater-title-wrap">
+                                <span class="theater-now-playing-tag">NOW PLAYING</span>
+                                <span class="theater-category-pill">@_activeEnitocinPlayerVideo.Category</span>
+                                <h3 class="theater-video-title">@_activeEnitocinPlayerVideo.Title</h3>
+                            </div>
+                            <div class="theater-actions">
+                                <button class="theater-yt-btn" @onclick="() => OpenExternalUrl(_activeEnitocinPlayerVideo.WatchUrl)">
+                                    ↗ Open on YouTube
+                                </button>
+                                <button class="theater-close-btn" @onclick="() => _activeEnitocinPlayerVideo = null" title="Close video">✕</button>
+                            </div>
+                        </div>
+                        <div class="theater-iframe-container">
+                            <iframe src="@_activeEnitocinPlayerVideo.EmbedUrl" 
+                                    title="@_activeEnitocinPlayerVideo.Title"
+                                    frameborder="0"
+                                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                                    allowfullscreen>
+                            </iframe>
+                        </div>
+                    </div>
+                }
+
+                <!-- Playlist Filter Pills Toolbar & Search -->
+                <div class="enitocin-filter-toolbar">
+                    <div class="enitocin-playlist-tabs-scroll">
+                        <button class="hub-tab-pill @(_selectedEnitocinPlaylistKey == "all" ? "active" : "")" @onclick='() => _selectedEnitocinPlaylistKey = "all"'>
+                            🌟 ALL (63)
+                        </button>
+                        @foreach (var pl in LoreVideoService.EnitocinPlaylists)
+                        {
+                            var p = pl;
+                            <button class="hub-tab-pill @(_selectedEnitocinPlaylistKey == p.CategoryKey ? "active" : "")" 
+                                    @onclick="() => _selectedEnitocinPlaylistKey = p.CategoryKey"
+                                    title="@p.Title">
+                                @p.Title (@p.VideoCount)
+                            </button>
+                        }
+                    </div>
+                    <div class="enitocin-hub-search">
+                        <input type="text" 
+                               class="hub-search-input" 
+                               placeholder="Search lore videos..." 
+                               @bind="_enitocinSearchQuery" 
+                               @bind:event="oninput" />
+                        @if (!string.IsNullOrWhiteSpace(_enitocinSearchQuery))
+                        {
+                            <button class="search-clear-btn" @onclick='() => _enitocinSearchQuery = ""'>✕</button>
+                        }
+                    </div>
+                </div>
+
+                <!-- Enitocin Videos Grid -->
+                <div class="enitocin-videos-grid">
+                    @if (FilteredEnitocinVideos.Count == 0)
+                    {
+                        <div class="no-story-matches">
+                            <p>No lore videos found matching "@_enitocinSearchQuery".</p>
+                            <button class="act-tab-pill mt-2" @onclick='() => _enitocinSearchQuery = ""'>Clear search</button>
+                        </div>
+                    }
+                    else
+                    {
+                        @foreach (var vid in FilteredEnitocinVideos)
+                        {
+                            var v = vid;
+                            var isPlaying = _activeEnitocinPlayerVideo?.VideoId == v.VideoId;
+                            <div class="enitocin-video-card @(isPlaying ? "playing" : "")" 
+                                 @onclick="() => PlayEnitocinVideo(v)">
+                                <div class="video-card-thumb-wrap">
+                                    <img src="@v.ThumbnailUrl" alt="@v.Title" class="video-card-thumb" loading="lazy" />
+                                    <div class="video-card-play-overlay">
+                                        <span class="play-icon-glow">▶</span>
+                                    </div>
+                                    @if (isPlaying)
+                                    {
+                                        <div class="video-playing-badge">NOW PLAYING</div>
+                                    }
+                                    <span class="video-category-tag">@v.Category</span>
+                                </div>
+                                <div class="video-card-body">
+                                    <h4 class="video-card-title" title="@v.Title">@v.Title</h4>
+                                    <div class="video-card-footer">
+                                        <span class="video-author-tag">@@enitocin</span>
+                                        <div class="video-card-actions">
+                                            <button class="btn-card-play" @onclick:stopPropagation="true" @onclick="() => PlayEnitocinVideo(v)">
+                                                ▶ Xem
+                                            </button>
+                                            <button class="btn-card-yt" @onclick:stopPropagation="true" @onclick="() => OpenExternalUrl(v.WatchUrl)">
+                                                ↗ YT
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    }
+                </div>
+            }
+            else if (ActiveStoryLine != "personnel" || CurrentOrderMode != ReadingOrderMode.StorylineOrder)
+            {
+                <!-- Act Subheader & Reading Order Filter Controls -->
                 <div class="ak-act-indicator-box">
-                    <div class="act-logo-tag">Act @CurrentActIndicatorCode</div>
+                    <div class="act-logo-tag">@CurrentActIndicatorCode</div>
                     <div class="act-title-tag">@CurrentActTitle</div>
-                    @if (ActiveStoryLine == "main")
+                    @if (CurrentOrderMode == ReadingOrderMode.StorylineOrder && ActiveStoryLine == "main")
                     {
                         <div class="main-act-tabs">
                             <button class="act-tab-pill @(MainActFilter == "act_1" ? "active" : "")" @onclick='() => MainActFilter = "act_1"'>ACT 1: CH 0-3</button>
                             <button class="act-tab-pill @(MainActFilter == "act_2" ? "active" : "")" @onclick='() => MainActFilter = "act_2"'>ACT 2: CH 4-8</button>
                             <button class="act-tab-pill @(MainActFilter == "act_3" ? "active" : "")" @onclick='() => MainActFilter = "act_3"'>ACT 3: CH 9-14</button>
-                            <button class="act-tab-pill @(MainActFilter == "all" ? "active" : "")" @onclick='() => MainActFilter = "all"'>ALL (CH 0-14)</button>
+                            <button class="act-tab-pill @(MainActFilter == "act_4" ? "active" : "")" @onclick='() => MainActFilter = "act_4"'>ACT 4: CH 15-16</button>
+                            <button class="act-tab-pill @(MainActFilter == "all" ? "active" : "")" @onclick='() => MainActFilter = "all"'>ALL (CH 0-16)</button>
+                        </div>
+                    }
+                    else if (CurrentOrderMode == ReadingOrderMode.ReleaseOrder)
+                    {
+                        <div class="main-act-tabs">
+                            <button class="act-tab-pill @(ReleaseYearFilter == 0 ? "active" : "")" @onclick="() => ReleaseYearFilter = 0">ALL YEARS</button>
+                            @for (int yr = 1; yr <= 7; yr++)
+                            {
+                                var y = yr;
+                                <button class="act-tab-pill @(ReleaseYearFilter == y ? "active" : "")" @onclick="() => ReleaseYearFilter = y">YEAR @y</button>
+                            }
+                            <button class="act-tab-pill @(IncludeVignettesInOrder ? "active" : "")" @onclick="() => IncludeVignettesInOrder = !IncludeVignettesInOrder">
+                                @(IncludeVignettesInOrder ? "✓ VIGNETTES" : "✕ VIGNETTES")
+                            </button>
+                            <button class="act-tab-pill @(IncludeGameModesInOrder ? "active" : "")" @onclick="() => IncludeGameModesInOrder = !IncludeGameModesInOrder">
+                                @(IncludeGameModesInOrder ? "✓ IS & RA" : "✕ IS & RA")
+                            </button>
+                        </div>
+                    }
+                    else if (CurrentOrderMode == ReadingOrderMode.TimelineOrder)
+                    {
+                        <div class="main-act-tabs">
+                            <button class="act-tab-pill @(TimelineEraFilter == "all" ? "active" : "")" @onclick='() => TimelineEraFilter = "all"'>ALL TERRA ERAS (78+)</button>
+                            <button class="act-tab-pill @(TimelineEraFilter == "babel" ? "active" : "")" @onclick='() => TimelineEraFilter = "babel"'>ANCIENT &amp; BABEL</button>
+                            <button class="act-tab-pill @(TimelineEraFilter == "reunion" ? "active" : "")" @onclick='() => TimelineEraFilter = "reunion"'>ARC 1: REUNION (1096-1097)</button>
+                            <button class="act-tab-pill @(TimelineEraFilter == "victoria" ? "active" : "")" @onclick='() => TimelineEraFilter = "victoria"'>ARC 2: VICTORIA (1098)</button>
+                            <button class="act-tab-pill @(TimelineEraFilter == "factions" ? "active" : "")" @onclick='() => TimelineEraFilter = "factions"'>TERRA FACTIONS (1099-1102)</button>
                         </div>
                     }
                 </div>
@@ -224,25 +520,57 @@
                                         <span class="fallback-code">@n.Code</span>
                                     </div>
                                     <div class="card-banner-code-badge">@n.Code</div>
+                                    @if (CurrentOrderMode == ReadingOrderMode.TimelineOrder && n.TimelineOrderIndex.HasValue && n.TimelineOrderIndex < 100)
+                                    {
+                                        <div class="card-banner-order-badge timeline-badge">LORE #@n.TimelineOrderIndex</div>
+                                    }
+                                    else if (CurrentOrderMode == ReadingOrderMode.ReleaseOrder && n.ReleaseYear.HasValue)
+                                    {
+                                        <div class="card-banner-order-badge release-badge">YEAR @n.ReleaseYear</div>
+                                    }
                                 </div>
 
                                 <!-- Card Content: Title, Subtitle, Description & Action Hint -->
                                 <div class="card-banner-body">
                                     <h4 class="card-banner-title">@n.Title</h4>
-                                    @if (!string.IsNullOrEmpty(n.SubTitle))
+                                    @if (!string.IsNullOrEmpty(n.StorylineArcName) && CurrentOrderMode != ReadingOrderMode.StorylineOrder)
+                                    {
+                                        <div class="card-banner-arc-tag">🧭 @n.StorylineArcName</div>
+                                    }
+                                    else if (!string.IsNullOrEmpty(n.SubTitle))
                                     {
                                         <div class="card-banner-sub">@n.SubTitle</div>
                                     }
-                                    <p class="card-banner-desc">@n.Description</p>
+                                    @if (!string.IsNullOrEmpty(n.PrerequisiteHint))
+                                    {
+                                        <div class="card-prereq-chip">🔗 @n.PrerequisiteHint</div>
+                                    }
+                                    <p class="card-banner-desc">@(!string.IsNullOrEmpty(n.ReadingOrderNote) && CurrentOrderMode != ReadingOrderMode.StorylineOrder ? n.ReadingOrderNote : n.Description)</p>
 
                                     <!-- Clean Card Footer -->
                                     <div class="card-banner-footer">
-                                        <span class="card-ep-count">📑 @n.Episodes.Count Episodes</span>
-                                        @if (!string.IsNullOrEmpty(n.YouTubePvId))
-                                        {
-                                            <span class="card-pv-tag">🎬 PV</span>
-                                        }
-                                        <span class="card-cta-btn">Open Dossier ▶</span>
+                                        <span class="card-ep-count">📑 @n.Episodes.Count Ep</span>
+                                        <div class="card-footer-badges">
+                                            @if (n.LoreVideo != null)
+                                            {
+                                                <button class="card-enitocin-tag clickable" 
+                                                        @onclick:stopPropagation="true" 
+                                                        @onclick='() => OpenDetailModal(n, tab: "enitocin")' 
+                                                        title="Watch lore summary video by @@enitocin">
+                                                    📺 Lore Video
+                                                </button>
+                                            }
+                                            @if (!string.IsNullOrEmpty(n.YouTubePvId))
+                                            {
+                                                <button class="card-pv-tag clickable" 
+                                                        @onclick:stopPropagation="true" 
+                                                        @onclick='() => OpenPvModal(n.Title, n.Id)' 
+                                                        title="Xem Official Trailer PV">
+                                                    🎬 PV
+                                                </button>
+                                            }
+                                        </div>
+                                        <span class="card-cta-btn">Dossier ▶</span>
                                     </div>
                                 </div>
                             </div>
@@ -320,9 +648,30 @@
                     <span class="drawer-title">MOVEMENTS // SAVED READING BOOKMARKS</span>
                     <button class="btn-close-drawer" @onclick="ToggleBookmarksDrawer">✕</button>
                 </div>
-                @if (SavedBookmarks.Count == 0)
+
+                @if (SavedBookmarks.Count > 0 || ActiveSession != null)
                 {
-                    <div class="no-bookmarks-msg">No active bookmarks found. Open any visual novel chapter and click "Bookmark" to resume later.</div>
+                    <div class="drawer-actions-bar">
+                        <button class="btn-clear-all-progress" @onclick="PromptClearAllProgress" title="Clear all reading bookmarks and progress">
+                            🗑 CLEAR ALL READING PROGRESS (@SavedBookmarks.Count)
+                        </button>
+                    </div>
+                }
+
+                @if (showClearProgressConfirm)
+                {
+                    <div class="drawer-clear-confirm-card">
+                        <div class="confirm-text">⚠️ Are you sure you want to clear all saved reading bookmarks and active progress?</div>
+                        <div class="confirm-actions">
+                            <button class="confirm-btn danger" @onclick="ClearAllReadingProgressAsync">Confirm Clear</button>
+                            <button class="confirm-btn cancel" @onclick="() => showClearProgressConfirm = false">Cancel</button>
+                        </div>
+                    </div>
+                }
+
+                @if (SavedBookmarks.Count == 0 && ActiveSession == null)
+                {
+                    <div class="no-bookmarks-msg">No reading bookmarks saved yet. Open any Visual Novel chapter and click "Bookmark" to save your progress.</div>
                 }
                 else
                 {
@@ -348,6 +697,7 @@
     <StoryDetailModal IsOpen="@IsDetailModalOpen"
                       Node="@SelectedDetailNode"
                       InitialEpisode="@SelectedInitialEpisode"
+                      InitialTab="@SelectedInitialTab"
                       OnClose="CloseDetailModal"
                       OnReadChapter="HandleReadFromDetailModal"
                       OnWatchPv="HandleWatchPv" />
@@ -651,8 +1001,628 @@
         padding: 4px;
     }
 
+    .search-ico-svg {
+        color: #94a3b8;
+        flex-shrink: 0;
+    }
+
     .search-clear-btn:hover {
         color: #f43f5e;
+    }
+
+    /* Reading Order 3-Mode Switcher & Card Badges */
+    .reading-order-mode-switcher {
+        display: inline-flex;
+        align-items: center;
+        background: #090e15;
+        border: 1px solid #334155;
+        border-radius: 0px;
+        padding: 2px;
+        gap: 2px;
+        height: 28px;
+        box-sizing: border-box;
+    }
+
+    .ro-mode-btn {
+        background: transparent;
+        border: none;
+        border-radius: 0px;
+        color: #94a3b8;
+        font-family: var(--font-mono, monospace);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+        padding: 0 10px;
+        height: 22px;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: all 0.15s ease;
+    }
+
+    .ro-mode-glyph {
+        font-size: 10px;
+        opacity: 0.85;
+    }
+
+    .ro-mode-btn:hover {
+        color: #f8fafc;
+        background: rgba(56, 189, 248, 0.12);
+    }
+
+    .ro-mode-btn.active {
+        background: #0284c7;
+        color: #ffffff;
+        font-weight: 800;
+        box-shadow: 0 0 8px rgba(2, 132, 199, 0.4);
+    }
+
+    .card-banner-order-badge {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        padding: 2px 8px;
+        font-size: 0.7rem;
+        font-weight: 900;
+        letter-spacing: 0.7px;
+        border-radius: 4px;
+        backdrop-filter: blur(4px);
+    }
+
+    .card-banner-order-badge.timeline-badge {
+        background: rgba(245, 158, 11, 0.92);
+        color: #090e17;
+    }
+
+    .card-banner-order-badge.release-badge {
+        background: rgba(14, 165, 233, 0.92);
+        color: #090e17;
+    }
+
+    .card-banner-arc-tag {
+        font-size: 0.72rem;
+        font-weight: 800;
+        color: #fbbf24;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .card-prereq-chip {
+        font-size: 0.68rem;
+        font-weight: 700;
+        color: #7dd3fc;
+        background: rgba(14, 165, 233, 0.14);
+        border: 1px solid rgba(56, 189, 248, 0.28);
+        padding: 2px 6px;
+        border-radius: 4px;
+        align-self: flex-start;
+    }
+
+    .card-footer-badges {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+    }
+
+    .card-enitocin-tag {
+        font-size: 0.68rem;
+        font-weight: 800;
+        color: #fda4af;
+        background: rgba(244, 63, 94, 0.2);
+        border: 1px solid rgba(244, 63, 94, 0.4);
+        padding: 2px 6px;
+        border-radius: 4px;
+    }
+
+    .ak-clear-progress-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: rgba(239, 68, 68, 0.14);
+        border: 1px solid rgba(239, 68, 68, 0.4);
+        color: #fca5a5;
+        font-family: var(--font-mono, monospace);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+        padding: 0 10px;
+        height: 28px;
+        box-sizing: border-box;
+        border-radius: 0px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: all 0.15s ease;
+    }
+    .ak-clear-progress-btn:hover {
+        background: #ef4444;
+        border-color: #ef4444;
+        color: #ffffff;
+        box-shadow: 0 0 10px rgba(239, 68, 68, 0.4);
+    }
+    .drawer-actions-bar {
+        padding: 10px 16px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        background: rgba(15, 23, 42, 0.4);
+    }
+    .btn-clear-all-progress {
+        width: 100%;
+        background: rgba(239, 68, 68, 0.15);
+        border: 1px solid rgba(239, 68, 68, 0.4);
+        color: #fca5a5;
+        padding: 8px 14px;
+        border-radius: 6px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        transition: all 0.2s ease;
+    }
+    .btn-clear-all-progress:hover {
+        background: #ef4444;
+        color: #ffffff;
+    }
+    .drawer-clear-confirm-card {
+        margin: 12px 16px;
+        padding: 12px 14px;
+        background: rgba(239, 68, 68, 0.18);
+        border: 1px solid rgba(239, 68, 68, 0.5);
+        border-radius: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .drawer-clear-confirm-card .confirm-text {
+        font-size: 0.8rem;
+        color: #fecaca;
+        line-height: 1.4;
+    }
+    .drawer-clear-confirm-card .confirm-actions {
+        display: flex;
+        gap: 8px;
+        justify-content: flex-end;
+    }
+    .confirm-btn {
+        padding: 6px 14px;
+        border-radius: 5px;
+        font-size: 0.75rem;
+        font-weight: 800;
+        cursor: pointer;
+        border: none;
+    }
+    .confirm-btn.danger {
+        background: #ef4444;
+        color: white;
+    }
+    .confirm-btn.cancel {
+        background: rgba(255, 255, 255, 0.1);
+        color: #94a3b8;
+    }
+    .confirm-btn.cancel:hover {
+        background: rgba(255, 255, 255, 0.2);
+        color: #ffffff;
+    }
+
+    /* Enitocin Lore Hub Styles */
+    .enitocin-rail-item .enitocin-bullet {
+        background: #f43f5e !important;
+        box-shadow: 0 0 8px #f43f5e !important;
+    }
+    .enitocin-rail-item .enitocin-name {
+        color: #fda4af !important;
+    }
+    .enitocin-rail-item.active {
+        border-color: #f43f5e !important;
+        background: rgba(244, 63, 94, 0.12) !important;
+    }
+
+    .enitocin-hub-header-box {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+    .enitocin-logo-tag {
+        color: #f43f5e !important;
+        border-color: rgba(244, 63, 94, 0.4) !important;
+    }
+    .enitocin-header-links {
+        display: flex;
+        gap: 8px;
+    }
+    .enitocin-sub-pill {
+        background: rgba(244, 63, 94, 0.15) !important;
+        border: 1px solid rgba(244, 63, 94, 0.4) !important;
+        color: #fda4af !important;
+        font-size: 0.72rem !important;
+    }
+    .enitocin-sub-pill:hover {
+        background: #f43f5e !important;
+        color: #fff !important;
+    }
+
+    .enitocin-showcase-banner {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        background: linear-gradient(90deg, rgba(244, 63, 94, 0.15) 0%, rgba(15, 23, 42, 0.8) 100%);
+        border: 1px solid rgba(244, 63, 94, 0.35);
+        border-left: 4px solid #f43f5e;
+        padding: 14px 18px;
+        margin-bottom: 20px;
+    }
+    .showcase-icon-col {
+        flex-shrink: 0;
+        background: rgba(244, 63, 94, 0.15);
+        border-radius: 50%;
+        width: 52px;
+        height: 52px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid rgba(244, 63, 94, 0.3);
+    }
+    .showcase-title-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 4px;
+    }
+    .showcase-name {
+        font-family: var(--font-bebas, sans-serif);
+        font-size: 1.4rem;
+        letter-spacing: 1px;
+        color: #ffffff;
+    }
+    .showcase-badge {
+        font-size: 0.72rem;
+        font-weight: 800;
+        color: #fda4af;
+        background: rgba(244, 63, 94, 0.2);
+        padding: 2px 8px;
+        border: 1px solid rgba(244, 63, 94, 0.4);
+    }
+    .showcase-verified {
+        font-size: 0.7rem;
+        font-weight: 800;
+        color: #34d399;
+    }
+    .showcase-body {
+        margin: 0;
+        font-size: 0.82rem;
+        color: #cbd5e1;
+        line-height: 1.45;
+    }
+
+    /* Theater Player */
+    .enitocin-theater-player-box {
+        background: #090e15;
+        border: 1px solid rgba(244, 63, 94, 0.5);
+        box-shadow: 0 0 25px rgba(244, 63, 94, 0.18);
+        padding: 14px;
+        margin-bottom: 24px;
+    }
+    .theater-player-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 12px;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+    .theater-now-playing-tag {
+        font-family: var(--font-mono, monospace);
+        font-size: 0.7rem;
+        font-weight: 800;
+        color: #f43f5e;
+        letter-spacing: 1px;
+        margin-right: 8px;
+    }
+    .theater-category-pill {
+        font-size: 0.68rem;
+        font-weight: 700;
+        color: #38bdf8;
+        background: rgba(56, 189, 248, 0.12);
+        border: 1px solid rgba(56, 189, 248, 0.3);
+        padding: 2px 6px;
+    }
+    .theater-video-title {
+        margin: 4px 0 0 0;
+        font-size: 1.05rem;
+        font-weight: 800;
+        color: #ffffff;
+    }
+    .theater-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    .theater-yt-btn {
+        background: #f43f5e;
+        border: none;
+        color: white;
+        font-size: 0.78rem;
+        font-weight: 700;
+        padding: 6px 12px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .theater-yt-btn:hover {
+        background: #e11d48;
+        box-shadow: 0 0 10px rgba(244, 63, 94, 0.5);
+    }
+    .theater-close-btn {
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        color: #e2e8f0;
+        font-size: 0.85rem;
+        padding: 4px 10px;
+        cursor: pointer;
+    }
+    .theater-close-btn:hover {
+        background: #ef4444;
+        color: white;
+    }
+    .theater-iframe-container {
+        position: relative;
+        padding-bottom: 56.25%;
+        height: 0;
+        overflow: hidden;
+        background: #000;
+    }
+    .theater-iframe-container iframe {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        border: none;
+    }
+
+    /* Filter Toolbar */
+    .enitocin-filter-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 20px;
+        flex-wrap: wrap;
+    }
+    .enitocin-playlist-tabs-scroll {
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        padding-bottom: 4px;
+        flex: 1 1 auto;
+    }
+    .hub-tab-pill {
+        background: rgba(15, 23, 42, 0.8);
+        border: 1px solid #334155;
+        color: #94a3b8;
+        font-family: var(--font-mono, monospace);
+        font-size: 0.72rem;
+        font-weight: 700;
+        padding: 5px 10px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: all 0.15s ease;
+    }
+    .hub-tab-pill:hover {
+        border-color: #38bdf8;
+        color: #ffffff;
+    }
+    .hub-tab-pill.active {
+        background: #f43f5e;
+        border-color: #f43f5e;
+        color: #ffffff;
+        font-weight: 800;
+        box-shadow: 0 0 10px rgba(244, 63, 94, 0.4);
+    }
+    .enitocin-hub-search {
+        display: flex;
+        align-items: center;
+        background: #090e15;
+        border: 1px solid #334155;
+        padding: 2px 8px;
+        height: 30px;
+        flex: 0 0 240px;
+    }
+    .enitocin-hub-search:focus-within {
+        border-color: #f43f5e;
+    }
+    .hub-search-input {
+        background: transparent;
+        border: none;
+        color: white;
+        font-size: 0.78rem;
+        font-family: var(--font-mono, monospace);
+        width: 100%;
+        outline: none;
+    }
+
+    /* Videos Grid */
+    .enitocin-videos-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        gap: 16px;
+        padding-bottom: 40px;
+    }
+    .enitocin-video-card {
+        background: rgba(13, 18, 31, 0.95);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        cursor: pointer;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .enitocin-video-card:hover {
+        transform: translateY(-4px);
+        border-color: #f43f5e;
+        box-shadow: 0 10px 25px rgba(244, 63, 94, 0.25);
+    }
+    .enitocin-video-card.playing {
+        border-color: #f43f5e;
+        box-shadow: 0 0 14px rgba(244, 63, 94, 0.45);
+    }
+    .video-card-thumb-wrap {
+        position: relative;
+        width: 100%;
+        padding-bottom: 56.25%;
+        background: #000;
+        overflow: hidden;
+    }
+    .video-card-thumb {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transition: transform 0.3s ease;
+    }
+    .enitocin-video-card:hover .video-card-thumb {
+        transform: scale(1.05);
+    }
+    .video-card-play-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.35);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        opacity: 0;
+        transition: opacity 0.2s ease;
+    }
+    .enitocin-video-card:hover .video-card-play-overlay {
+        opacity: 1;
+    }
+    .play-icon-glow {
+        background: #f43f5e;
+        color: white;
+        border-radius: 50%;
+        width: 44px;
+        height: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.1rem;
+        box-shadow: 0 0 16px rgba(244, 63, 94, 0.8);
+    }
+    .video-playing-badge {
+        position: absolute;
+        top: 6px;
+        left: 6px;
+        background: #f43f5e;
+        color: white;
+        font-size: 0.65rem;
+        font-weight: 800;
+        padding: 2px 6px;
+        letter-spacing: 0.5px;
+    }
+    .video-category-tag {
+        position: absolute;
+        bottom: 6px;
+        left: 6px;
+        background: rgba(15, 23, 42, 0.85);
+        color: #7dd3fc;
+        font-size: 0.65rem;
+        font-weight: 700;
+        padding: 2px 6px;
+        border: 1px solid rgba(56, 189, 248, 0.3);
+        backdrop-filter: blur(4px);
+    }
+    .video-card-body {
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        justify-content: space-between;
+    }
+    .video-card-title {
+        margin: 0 0 10px 0;
+        font-size: 0.82rem;
+        font-weight: 700;
+        line-height: 1.35;
+        color: #f1f5f9;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    .video-card-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        padding-top: 8px;
+    }
+    .video-author-tag {
+        font-size: 0.7rem;
+        color: #94a3b8;
+        font-family: var(--font-mono, monospace);
+    }
+    .video-card-actions {
+        display: flex;
+        gap: 6px;
+    }
+    .btn-card-play {
+        background: rgba(244, 63, 94, 0.2);
+        border: 1px solid rgba(244, 63, 94, 0.5);
+        color: #fda4af;
+        font-size: 0.7rem;
+        font-weight: 700;
+        padding: 2px 8px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .btn-card-play:hover {
+        background: #f43f5e;
+        color: white;
+    }
+    .btn-card-yt {
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        color: #cbd5e1;
+        font-size: 0.7rem;
+        font-weight: 700;
+        padding: 2px 6px;
+        cursor: pointer;
+    }
+    .btn-card-yt:hover {
+        background: rgba(255, 255, 255, 0.2);
+        color: white;
+    }
+    .card-enitocin-tag.clickable {
+        cursor: pointer;
+        border: 1px solid rgba(244, 63, 94, 0.5);
+        background: rgba(244, 63, 94, 0.2);
+        color: #fda4af;
+        transition: all 0.15s ease;
+    }
+    .card-enitocin-tag.clickable:hover {
+        background: #f43f5e;
+        color: #ffffff;
+        box-shadow: 0 0 8px rgba(244, 63, 94, 0.4);
+    }
+    .card-pv-tag.clickable {
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .card-pv-tag.clickable:hover {
+        background: #0284c7;
+        color: #ffffff;
+        box-shadow: 0 0 8px rgba(2, 132, 199, 0.4);
     }
 </style>
 
@@ -661,6 +1631,12 @@
     private List<FactionStoryArchive> FactionArchives = [];
     private List<StoryBookmark> SavedBookmarks = [];
     private StoryBookmark? ActiveSession;
+
+    private ReadingOrderMode CurrentOrderMode = ReadingOrderMode.StorylineOrder;
+    private int ReleaseYearFilter = 0;
+    private bool IncludeVignettesInOrder = true;
+    private bool IncludeGameModesInOrder = true;
+    private string TimelineEraFilter = "all";
 
     private string ActiveStoryLine = "main";
     private string MainActFilter = "all";
@@ -704,10 +1680,14 @@
 
         try
         {
-            TimelineActs = await StoryService.GetTimelineHierarchyAsync();
-            LoadingService.UpdateProgress(80, "PARSING PERSONNEL RECORDS & MISSIONS...");
+            var timelineTask = StoryService.GetTimelineHierarchyAsync();
+            var factionsTask = StoryService.GetFactionStoryArchivesAsync();
+            await Task.WhenAll(timelineTask, factionsTask);
 
-            FactionArchives = await StoryService.GetFactionStoryArchivesAsync();
+            TimelineActs = await timelineTask;
+            LoadingService.UpdateProgress(85, "PARSING PERSONNEL RECORDS & MISSIONS...");
+
+            FactionArchives = await factionsTask;
             if (FactionArchives.Count > 0)
             {
                 SelectedFactionId = FactionArchives[0].FactionId;
@@ -791,6 +1771,28 @@
         StateHasChanged();
     }
 
+    private bool showClearProgressConfirm = false;
+
+    private void PromptClearAllProgress()
+    {
+        showBookmarksDrawer = true;
+        showClearProgressConfirm = true;
+    }
+
+    private async Task ClearAllReadingProgressAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.removeItem", "a9_story_bookmarks");
+            await JS.InvokeVoidAsync("localStorage.removeItem", "a9_current_reading");
+            SavedBookmarks = [];
+            ActiveSession = null;
+            showClearProgressConfirm = false;
+        }
+        catch { }
+        StateHasChanged();
+    }
+
     private async Task ResumeActiveSession()
     {
         if (ActiveSession != null)
@@ -842,44 +1844,181 @@
         await OpenReader(b.StoryId, resolvedPath, b.Title, epList, foundEp, nodeTitle);
     }
 
+    private string _selectedEnitocinPlaylistKey = "all";
+    private string _enitocinSearchQuery = string.Empty;
+    private LoreVideoItem? _activeEnitocinPlayerVideo;
+
+    private void PlayEnitocinVideo(LoreVideoItem vid)
+    {
+        _activeEnitocinPlayerVideo = vid;
+    }
+
+    private List<LoreVideoItem> FilteredEnitocinVideos
+    {
+        get
+        {
+            var list = LoreVideoService.SeededEnitocinCatalog;
+            if (_selectedEnitocinPlaylistKey != "all")
+            {
+                list = _selectedEnitocinPlaylistKey switch
+                {
+                    "main" => list.Where(v => v.MatchedEventKey?.StartsWith("main_ch") == true).ToList(),
+                    "ri" => list.Where(v => v.MatchedEventKey is "act13side" or "act18d0" or "act14mini" or "act34side" or "act37side" or "act18mini").ToList(),
+                    "rl" => list.Where(v => v.MatchedEventKey is "act15d0" or "act19side" or "act25side" or "act47side").ToList(),
+                    "ae" => list.Where(v => v.MatchedEventKey is "1stact" or "act18d3" or "act17side").ToList(),
+                    "ur" => list.Where(v => v.MatchedEventKey is "act10d5" or "act51side").ToList(),
+                    "la" => list.Where(v => v.MatchedEventKey is "act16side").ToList(),
+                    "ta" => list.Where(v => v.MatchedEventKey is "act21side" or "act41side").ToList(),
+                    "gamemodes" => list.Where(v => v.MatchedEventKey?.StartsWith("is_") == true).ToList(),
+                    "collab" => list.Where(v => v.MatchedEventKey is "act24side").ToList(),
+                    "world" => list.Where(v => v.MatchedEventKey?.StartsWith("world_") == true).ToList(),
+                    _ => list
+                };
+            }
+
+            if (!string.IsNullOrWhiteSpace(_enitocinSearchQuery))
+            {
+                string q = _enitocinSearchQuery.Trim();
+                list = list.Where(v => v.Title.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                                       (!string.IsNullOrEmpty(v.MatchedEventKey) && v.MatchedEventKey.Contains(q, StringComparison.OrdinalIgnoreCase)) ||
+                                       (!string.IsNullOrEmpty(v.Category) && v.Category.Contains(q, StringComparison.OrdinalIgnoreCase))).ToList();
+            }
+
+            return list;
+        }
+    }
+
+    private async Task OpenExternalUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return;
+        try
+        {
+#if WINDOWS
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = url,
+                UseShellExecute = true
+            });
+            await Task.CompletedTask;
+#else
+            await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(new Uri(url));
+#endif
+        }
+        catch
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("open", url, "_blank");
+            }
+            catch { }
+        }
+    }
+
+    private void SetOrderMode(ReadingOrderMode mode)
+    {
+        CurrentOrderMode = mode;
+    }
+
     private void SelectStoryLine(string storyLineId)
     {
         ActiveStoryLine = storyLineId;
+        if (storyLineId == "personnel" || storyLineId == "enitocin_hub")
+        {
+            CurrentOrderMode = ReadingOrderMode.StorylineOrder;
+        }
     }
 
-    private string CurrentActIndicatorCode => ActiveStoryLine switch
+    private string CurrentActIndicatorCode
     {
-        "main" => "Initium",
-        "rl" => "RL",
-        "ur" => "UR",
-        "la" => "LA",
-        "kj" => "KJ",
-        "si" => "SI",
-        "ka" => "KA",
-        "special" => "SP",
-        "public" => "PA",
-        _ => "00"
-    };
-
-    private string CurrentActTitle => ActiveStoryLine switch
-    {
-        "main" => MainActFilter switch
+        get
         {
-            "act_1" => "ACT 1 // HOUR OF AN AWAKENING (CH 0 - 3)",
-            "act_2" => "ACT 2 // CHERNOBOG & LUNGMEN SHADOWS (CH 4 - 8)",
-            "act_3" => "ACT 3 // VICTORIA: SHADOW OF A SHATTERED EMPIRE (CH 9 - 14)",
-            _ => "MAIN THEME // CHRONICLES OF RHODES ISLAND (CH 0 - 14)"
-        },
-        "rl" => "THE ARK // RHINE LAB & LONE TRAIL EXPEDITIONS",
-        "ur" => "WILDFIRE // CHILDREN OF URSUS CHRONICLES",
-        "la" => "THE BLESSED // GUIDING AHEAD & HORTUS DE ESCAPISMO",
-        "kj" => "SNOW AND SILVER STEEL // KJERAG'S RENEWAL",
-        "si" => "SIRACUSA // THE FAMILIES & VOICES OF VULCANO",
-        "ka" => "NEAR LIGHT // THE KNIGHTS' RADIANCE",
-        "special" => "SPECIAL OPERATIONS // CANONICAL SIDE STORIES (55+)",
-        "public" => "PUBLIC AFFAIRS // DOCTOR'S VIGNETTE RECORDS (21+)",
-        _ => "ARCHIVES OF TERRA"
-    };
+            if (ActiveStoryLine == "enitocin_hub")
+                return "ENITOCIN";
+            if (CurrentOrderMode == ReadingOrderMode.ReleaseOrder)
+                return ReleaseYearFilter == 0 ? "RELEASE" : $"YEAR {ReleaseYearFilter}";
+            if (CurrentOrderMode == ReadingOrderMode.TimelineOrder)
+                return "TERRA LORE";
+
+            return ActiveStoryLine switch
+            {
+                "enitocin_hub" => "ENITOCIN",
+                "main" => "Initium",
+                "rl" => "RL",
+                "ae" => "AE",
+                "su" => "SU",
+                "ka" => "KA",
+                "le" => "LE",
+                "la" => "LA",
+                "si" => "SI",
+                "kj" => "KJ",
+                "ur" => "UR",
+                "gamemodes" => "IS / RA",
+                "special" => "SP",
+                "public" => "PA",
+                _ => "00"
+            };
+        }
+    }
+
+    private string CurrentActTitle
+    {
+        get
+        {
+            if (ActiveStoryLine == "enitocin_hub")
+                return "ENITOCIN ARCHIVES // ALL 63 ARKNIGHTS LORE SUMMARY & ANALYSIS VIDEOS";
+
+            if (CurrentOrderMode == ReadingOrderMode.ReleaseOrder)
+                return ReleaseYearFilter == 0
+                    ? "RELEASE ORDER // OFFICIAL GAME LAUNCH CHRONOLOGY (2020 — 2026)"
+                    : $"RELEASE ORDER // YEAR {ReleaseYearFilter} OPERATIONS & CHAPTERS";
+
+            if (CurrentOrderMode == ReadingOrderMode.TimelineOrder)
+                return "TIMELINE ORDER // TERRA HISTORICAL LORE SEQUENCE (1090 — 1102+)";
+
+            return ActiveStoryLine switch
+            {
+                "enitocin_hub" => "ENITOCIN ARCHIVES // ALL 63 ARKNIGHTS LORE SUMMARY & ANALYSIS VIDEOS",
+                "main" => MainActFilter switch
+                {
+                    "act_1" => "ACT 1 // HOUR OF AN AWAKENING (CH 0 - 3)",
+                    "act_2" => "ACT 2 // SHATTER OF A VISION (CH 4 - 8)",
+                    "act_3" => "ACT 3 // SHADOW OF A DYING SUN (CH 9 - 14)",
+                    "act_4" => "ACT 4 // THE HORIZON & NEW EPOCH (CH 15 - 16)",
+                    _ => "FOR TOMORROW // MAIN THEME CHRONICLES (CH 0 - 16)"
+                },
+                "rl" => "THE ARK // RHINE LAB, DOROTHY'S VISION & LONE TRAIL",
+                "ae" => "GLIMPSE OF THE DEPTHS // AEGIR, IBERIA & ABYSSAL HUNTERS",
+                "su" => "THROUGH THE AGES // GREAT YAN & SUI SIBLINGS SAGA",
+                "ka" => "UNDER THE NEON // KAZIMIERZ MAJOR TRILOGY",
+                "le" => "SPIRE MIRAGES // LEITHANIEN, WOLUMONDE & WITCH KING",
+                "la" => "THE BLESSED // LATERANO PONTIFICAL STATE & SANCTA",
+                "si" => "SETTE COLLI'S SPROUTS // SIRACUSA FAMIGLIE & NUOVA VOLSINII",
+                "kj" => "SNOW AND SILVER STEEL // KJERAG & KARLAN TRADE",
+                "ur" => "WILDFIRE // URSUS EMPIRE & PETERHEIM SURVIVORS",
+                "gamemodes" => "INTEGRATED STRATEGIES (IS #1–#5) & RECLAMATION ALGORITHM",
+                "special" => "SPECIAL OPERATIONS // CANONICAL SIDE STORIES & INTERMEZZI",
+                "public" => "PUBLIC AFFAIRS // VIGNETTE COLLECTIONS & ARCHIVES",
+                _ => "ARCHIVES OF TERRA"
+            };
+        }
+    }
+
+    private List<StoryNode> GetAllUniqueTimelineNodes()
+    {
+        var map = new Dictionary<string, StoryNode>(StringComparer.OrdinalIgnoreCase);
+        foreach (var act in TimelineActs)
+        {
+            foreach (var m in act.MainNodes)
+            {
+                map.TryAdd(m.Id, m);
+            }
+            foreach (var e in act.LinkedEvents)
+            {
+                map.TryAdd(e.Id, e);
+            }
+        }
+        return map.Values.ToList();
+    }
 
     private List<StoryNode> CurrentDisplayNodes
     {
@@ -890,14 +2029,43 @@
 
             List<StoryNode> result = new();
 
-            if (ActiveStoryLine == "main")
+            if (CurrentOrderMode == ReadingOrderMode.ReleaseOrder)
+            {
+                var all = GetAllUniqueTimelineNodes();
+                result = all
+                    .Where(n => IncludeVignettesInOrder || n.NodeType != StoryNodeType.StoryCollection)
+                    .Where(n => IncludeGameModesInOrder || (!n.Id.StartsWith("is_", StringComparison.OrdinalIgnoreCase) && !n.Id.StartsWith("ra_", StringComparison.OrdinalIgnoreCase)))
+                    .Where(n => ReleaseYearFilter == 0 || n.ReleaseYear == ReleaseYearFilter)
+                    .OrderBy(n => n.ReleaseTimestamp)
+                    .ThenBy(n => n.Id)
+                    .ToList();
+            }
+            else if (CurrentOrderMode == ReadingOrderMode.TimelineOrder)
+            {
+                var all = GetAllUniqueTimelineNodes();
+                var ordered = all
+                    .OrderBy(n => n.TimelineOrderIndex ?? 999)
+                    .ThenBy(n => n.ReleaseTimestamp)
+                    .ToList();
+
+                result = TimelineEraFilter switch
+                {
+                    "babel" => ordered.Where(n => (n.TimelineOrderIndex ?? 999) <= 3).ToList(),
+                    "reunion" => ordered.Where(n => (n.TimelineOrderIndex ?? 999) >= 4 && (n.TimelineOrderIndex ?? 999) <= 24).ToList(),
+                    "victoria" => ordered.Where(n => (n.TimelineOrderIndex ?? 999) >= 25 && (n.TimelineOrderIndex ?? 999) <= 36).ToList(),
+                    "factions" => ordered.Where(n => (n.TimelineOrderIndex ?? 999) >= 37).ToList(),
+                    _ => ordered
+                };
+            }
+            else if (ActiveStoryLine == "main")
             {
                 var actsToInclude = MainActFilter switch
                 {
                     "act_1" => TimelineActs.Where(a => a.ActId == "act_1"),
                     "act_2" => TimelineActs.Where(a => a.ActId == "act_2"),
                     "act_3" => TimelineActs.Where(a => a.ActId == "act_3"),
-                    _ => TimelineActs.Where(a => a.ActId == "act_1" || a.ActId == "act_2" || a.ActId == "act_3")
+                    "act_4" => TimelineActs.Where(a => a.ActId == "act_4"),
+                    _ => TimelineActs.Where(a => a.ActId == "act_1" || a.ActId == "act_2" || a.ActId == "act_3" || a.ActId == "act_4")
                 };
 
                 foreach (var a in actsToInclude)
@@ -905,12 +2073,17 @@
                     result.AddRange(a.MainNodes);
                 }
             }
+            else if (ActiveStoryLine == "gamemodes")
+            {
+                var gmAct = TimelineActs.FirstOrDefault(a => a.ActId == "act_gamemodes");
+                if (gmAct != null) result.AddRange(gmAct.LinkedEvents);
+            }
             else if (ActiveStoryLine == "special")
             {
                 var spAct = TimelineActs.FirstOrDefault(a => a.ActId == "act_special_ops");
                 if (spAct != null) result.AddRange(spAct.LinkedEvents);
 
-                foreach (var a in TimelineActs.Where(x => x.ActId.StartsWith("act_") && x.ActId != "act_special_ops" && x.ActId != "act_public_affairs"))
+                foreach (var a in TimelineActs.Where(x => x.ActId.StartsWith("act_") && x.ActId != "act_special_ops" && x.ActId != "act_public_affairs" && x.ActId != "act_gamemodes"))
                 {
                     result.AddRange(a.LinkedEvents);
                 }
@@ -922,20 +2095,22 @@
             }
             else
             {
-                var allLinked = new List<StoryNode>();
-                foreach (var a in TimelineActs)
-                {
-                    allLinked.AddRange(a.LinkedEvents);
-                }
+                var allLinked = GetAllUniqueTimelineNodes().Where(n => n.NodeType != StoryNodeType.MainTheme).ToList();
 
                 result = ActiveStoryLine switch
                 {
-                    "rl" => allLinked.Where(e => MatchesAny(e, "rhine", "lone trail", "dorothy", "mansfield", "act28side", "act19side", "act13d5", "kristen", "saria", "muelsyse")).ToList(),
-                    "ur" => allLinked.Where(e => MatchesAny(e, "ursus", "peterheim", "children of ursus", "act8mini", "walk in the dust", "zima", "rosa", "reunion")).ToList(),
-                    "la" => allLinked.Where(e => MatchesAny(e, "laterano", "guiding ahead", "escapismo", "hortus", "act16side", "act26side", "federico", "spes")).ToList(),
-                    "kj" => allLinked.Where(e => MatchesAny(e, "kjerag", "break the ice", "silverash", "act15side", "karlan", "degenbrecher")).ToList(),
-                    "si" => allLinked.Where(e => MatchesAny(e, "siracusa", "siracusano", "act21side", "texas", "lappland", "bellone", "famiglia")).ToList(),
-                    "ka" => allLinked.Where(e => MatchesAny(e, "kazimierz", "near light", "maria nearl", "pinus", "act14side", "act11d0", "act12mini", "bleminshine")).ToList(),
+                    "ri" => allLinked.Where(e => MatchesAny(e, "babel", "darknights", "walk in the dust", "vigilo", "memoria", "theresa", "act9d0", "act13side", "act34side", "act18d0", "act14mini", "act23mini")).ToList(),
+                    "rl" => allLinked.Where(e => MatchesAny(e, "rhine", "lone trail", "dorothy", "mansfield", "act25side", "act30side", "act19side", "act15d0", "act47side", "kristen", "saria", "muelsyse", "unrealized")).ToList(),
+                    "ae" => allLinked.Where(e => MatchesAny(e, "under tides", "stultifera", "grani", "mizuki", "seaborn", "abyssal", "iberia", "1stact", "act18d3", "act17side", "act18side", "is_3_mizuki", "act34side", "act39side", "path of life", "pale sea")).ToList(),
+                    "ta" => allLinked.Where(e => MatchesAny(e, "firelight", "tara", "dublinn", "eblana", "reed", "act21side", "act21mini")).ToList(),
+                    "su" => allLinked.Where(e => MatchesAny(e, "ancient forge", "who is real", "invitation to wine", "vernal winds", "here a people sows", "joy of our reunion", "thousand autumns", "mirage", "sui", "yan", "dusk", "nian", "ling", "chongyue", "shu", "act6d5", "act16d5", "act15side", "act22side", "act23side", "act31side", "act32side", "act40side", "act19mini", "act49side")).ToList(),
+                    "ka" => allLinked.Where(e => MatchesAny(e, "kazimierz", "near light", "maria nearl", "pinus", "obscure wanderer", "act13d5", "act9mini", "act13side", "act20side", "act12mini", "blemishine", "mlynar")).ToList(),
+                    "le" => allLinked.Where(e => MatchesAny(e, "wolumonde", "lingering echoes", "zwilling", "herbst", "leithanien", "witch king", "ebenholz", "viviana", "arturia", "act11d0", "act18side", "act29side")).ToList(),
+                    "la" => allLinked.Where(e => MatchesAny(e, "laterano", "guiding ahead", "guide ahead", "escapismo", "hortus", "masses", "act16side", "act26side", "act42side", "federico", "andoain")).ToList(),
+                    "si" => allLinked.Where(e => MatchesAny(e, "siracusa", "siracusano", "portatori", "velluti", "code of brawl", "crossing", "act5d0", "act21side", "act28side", "act38side", "act20mini", "texas", "lappland", "penance")).ToList(),
+                    "kj" => allLinked.Where(e => MatchesAny(e, "kjerag", "break the ice", "silberneherze", "retracing", "snowbound", "silverash", "gnosis", "degenbrecher", "act14side", "act30side", "act46side")).ToList(),
+                    "ur" => allLinked.Where(e => MatchesAny(e, "ursus", "peterheim", "children of ursus", "walk in the dust", "people, a people", "we, the people", "act10d5", "act18d0", "act51side")).ToList(),
+                    "collab" => allLinked.Where(e => MatchesAny(e, "originium dust", "lucent arrowhead", "rainbow", "r6", "r6s", "monster hunter", "flurry to the flame", "luo xiaohei", "act17d0", "act33side", "act24side", "act16mini")).ToList(),
                     _ => allLinked
                 };
             }
@@ -969,10 +2144,14 @@
         return false;
     }
 
-    private void OpenDetailModal(StoryNode node, StoryEpisodeInfo? ep = null)
+
+    private string? SelectedInitialTab;
+
+    private void OpenDetailModal(StoryNode node, StoryEpisodeInfo? ep = null, string? tab = null)
     {
         SelectedDetailNode = node;
         SelectedInitialEpisode = ep ?? node.Episodes.FirstOrDefault();
+        SelectedInitialTab = tab;
         IsDetailModalOpen = true;
     }
 
@@ -981,6 +2160,7 @@
         IsDetailModalOpen = false;
         SelectedDetailNode = null;
         SelectedInitialEpisode = null;
+        SelectedInitialTab = null;
     }
 
     private async Task HandleReadFromDetailModal(StoryEpisodeInfo ep)
@@ -997,7 +2177,9 @@
     {
         if (SelectedDetailNode != null)
         {
-            OpenPvModal(SelectedDetailNode.Title, SelectedDetailNode.Id);
+            string idToUse = !string.IsNullOrEmpty(pvId) ? pvId : 
+                             (!string.IsNullOrEmpty(SelectedDetailNode.YouTubePvId) ? SelectedDetailNode.YouTubePvId : SelectedDetailNode.Id);
+            OpenPvModal(SelectedDetailNode.Title, idToUse);
         }
     }
 
@@ -1043,8 +2225,23 @@
         CurrentEpisodeIndex = (playlist != null && currentEp != null) ? playlist.IndexOf(currentEp) : -1;
         CurrentNodeTitle = nodeTitle;
         ActiveStoryPath = path;
-        ActiveBundle = await StoryService.GetStoryScriptAsync(storyId, path, title);
-        IsReaderOpen = true;
+
+        LoadingService.Show("PRTS STORY TERMINAL", $"LOADING SCRIPT: {title.ToUpperInvariant()}...", 65);
+        try
+        {
+            ActiveBundle = await StoryService.GetStoryScriptAsync(storyId, path, title);
+            IsReaderOpen = true;
+
+            // Prefetch next episode in background so sequential reading has zero wait
+            if (NextEpisode != null)
+            {
+                StoryService.PrefetchStoryScript(NextEpisode.StoryId, NextEpisode.StoryPath, $"{CurrentNodeTitle} - {NextEpisode.StoryName}");
+            }
+        }
+        finally
+        {
+            LoadingService.Hide();
+        }
     }
 
     private async Task HandleNavigateEpisode(StoryEpisodeInfo targetEp)
@@ -1063,10 +2260,22 @@
         await RefreshBookmarksAsync();
     }
 
-    private void OpenPvModal(string title, string storyId)
+    private void OpenPvModal(string title, string storyIdOrPvId)
     {
         ActivePvTitle = $"{title} — Official Trailer";
-        ActivePvUrl = StoryService.GetYouTubePvUrl(storyId);
+        if (!string.IsNullOrEmpty(storyIdOrPvId) && (storyIdOrPvId.Length == 11 || storyIdOrPvId.StartsWith("http")))
+        {
+            var vid = storyIdOrPvId.Length == 11 ? storyIdOrPvId : (System.Text.RegularExpressions.Regex.Match(storyIdOrPvId, @"(?:v=|embed/)([^?&]+)").Groups[1].Value);
+            ActivePvUrl = $"https://www.youtube.com/embed/{vid}?autoplay=1&rel=0&enablejsapi=1";
+        }
+        else
+        {
+            ActivePvUrl = StoryService.GetYouTubePvUrl(storyIdOrPvId);
+            if (string.IsNullOrEmpty(ActivePvUrl))
+            {
+                ActivePvUrl = $"https://www.youtube.com/embed?listType=search&list={Uri.EscapeDataString("Arknights Official Event Trailer " + title)}";
+            }
+        }
         IsPvOpen = true;
     }
 

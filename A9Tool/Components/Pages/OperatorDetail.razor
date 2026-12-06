@@ -1,4 +1,4 @@
-@using Core.Github.DTOs.Response
+﻿@using Core.Github.DTOs.Response
 @using Core.DTOs.Response
 @using Core.Helpers
 @using Core.Models.Entities
@@ -42,6 +42,7 @@ else
 
             <div class="od-tabs">
                 <button class="od-tab active">OPERATOR PROFILE</button>
+                <button class="od-tab" @onclick="OpenOperatorBio" title="View Classified Dossier & Bio">🗂️ BIO DOSSIER</button>
                 <button class="od-tab" @onclick="OpenOperatorStoryRecord" title="Read Operator Record Story">📖 STORY RECORD</button>
             </div>
         </nav>
@@ -1064,6 +1065,11 @@ else
 
     private bool isStoryRecordOpen = false;
     private StoryScriptBundle? opStoryBundle;
+
+    private void OpenOperatorBio()
+    {
+        Nav.NavigateTo($"/operators/{Id}/bio");
+    }
 
     private async Task OpenOperatorStoryRecord()
     {

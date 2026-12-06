@@ -676,25 +676,25 @@ body {
     transform: scale(1.04) !important;
 }
 
-/* Faint Faction Watermark Logo */
+/* Faint Faction Watermark Logo (Chìm Góc Trên Bên Trái, Nổi Trên Avatar) */
 .op-card-faction-watermark {
     position: absolute !important;
-    right: -10px !important;
-    bottom: 38px !important;
-    width: 90px !important;
-    height: 90px !important;
+    left: 8px !important;
+    top: 36px !important;
+    width: 64px !important;
+    height: 64px !important;
     object-fit: contain !important;
-    opacity: 0.16 !important;
+    opacity: 0.32 !important;
     pointer-events: none !important;
-    filter: grayscale(80%) brightness(140%) contrast(120%) !important;
-    z-index: 1 !important;
+    filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.95)) brightness(135%) contrast(115%) !important;
+    z-index: 2 !important;
     transition: opacity 0.25s ease, transform 0.25s ease !important;
 }
 
 .ark-card-tall:hover .op-card-faction-watermark,
 .op-card:hover .op-card-faction-watermark {
-    opacity: 0.45 !important;
-    transform: scale(1.08) rotate(-2deg) !important;
+    opacity: 0.75 !important;
+    transform: scale(1.1) rotate(-3deg) !important;
 }
 
 /* Card Bottom Overlay */
@@ -731,12 +731,25 @@ body {
 }
 
 .card-faction-tag {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 4px !important;
     white-space: nowrap !important;
     overflow: hidden !important;
     text-overflow: ellipsis !important;
     color: #cbd5e1 !important;
     font-weight: 700 !important;
     letter-spacing: 0.3px !important;
+    min-width: 0 !important;
+}
+
+.card-faction-icon-inline {
+    width: 13px !important;
+    height: 13px !important;
+    min-width: 13px !important;
+    object-fit: contain !important;
+    filter: brightness(140%) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9)) !important;
+    vertical-align: middle !important;
 }
 
 .card-subprof-tag {
@@ -789,7 +802,7 @@ body {
 /* Top Navigation Bar */
 .od-topnav {
     position: absolute;
-    top: 0;
+    top: 44px;
     left: 0;
     right: 0;
     z-index: 20;
@@ -8633,7 +8646,7 @@ body.theme-imagination {
 
 .od-content-layer {
     position: absolute;
-    top: 52px;
+    top: 96px;
     left: 0;
     right: 0;
     bottom: 0;
@@ -10406,6 +10419,43 @@ body.theme-imagination {
     color: #fff !important;
 }
 
+.roster-load-more-container {
+    display: flex !important;
+    justify-content: center !important;
+    align-items: center !important;
+    margin: 32px 0 48px 0 !important;
+    width: 100% !important;
+}
+
+.roster-load-more-btn {
+    background: rgba(15, 23, 42, 0.8) !important;
+    border: 1px solid rgba(56, 189, 248, 0.4) !important;
+    color: #38bdf8 !important;
+    font-family: var(--font-mono) !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.08em !important;
+    padding: 14px 32px !important;
+    cursor: pointer !important;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5) !important;
+    text-transform: uppercase !important;
+    border-radius: 0px !important;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%) !important;
+}
+
+.roster-load-more-btn:hover {
+    background: rgba(56, 189, 248, 0.15) !important;
+    border-color: #38bdf8 !important;
+    color: #ffffff !important;
+    transform: translateY(-2px) !important;
+    box-shadow: 0 6px 24px rgba(56, 189, 248, 0.3) !important;
+}
+
+.roster-load-more-btn:active {
+    transform: translateY(0) !important;
+}
+
 /* ============================================================
    MODULE SIDEBAR STAGE PREVIEW & EXPANDED LORE
 ============================================================ */
@@ -11479,16 +11529,29 @@ body.theme-imagination {
 }
 
 .ak-story-topbar {
-    height: 48px !important;
-    background: rgba(9, 14, 21, 0.85) !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+    min-height: 44px !important;
+    height: 44px !important;
+    background: rgba(9, 14, 21, 0.95) !important;
+    border-bottom: 1px solid rgba(56, 189, 248, 0.25) !important;
     display: flex !important;
     align-items: center !important;
     justify-content: space-between !important;
-    padding: 0 24px !important;
+    padding: 0 14px !important;
     box-sizing: border-box !important;
     flex-shrink: 0 !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    gap: 8px !important;
     z-index: 20 !important;
+}
+
+.topbar-left {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    flex-shrink: 0 !important;
+    white-space: nowrap !important;
 }
 
 .story-terminal-tag {
@@ -11496,12 +11559,11 @@ body.theme-imagination {
     font-size: 10px !important;
     color: #38bdf8 !important;
     letter-spacing: 1px !important;
-    margin-right: 8px !important;
 }
 
 .story-terminal-title {
     font-family: var(--font-bebas) !important;
-    font-size: 18px !important;
+    font-size: 16px !important;
     letter-spacing: 1px !important;
     color: #fff !important;
 }
@@ -11511,8 +11573,19 @@ body.theme-imagination {
     align-items: center !important;
     background: #090e15 !important;
     border: 1px solid #334155 !important;
-    padding: 4px 10px !important;
-    width: 420px !important;
+    padding: 3px 8px !important;
+    height: 28px !important;
+    box-sizing: border-box !important;
+    flex: 1 1 160px !important;
+    max-width: 220px !important;
+    min-width: 100px !important;
+    border-radius: 0px !important;
+    transition: border-color 0.15s ease !important;
+}
+
+.topbar-search:focus-within {
+    border-color: #38bdf8 !important;
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.25) !important;
 }
 
 .topbar-search-input {
@@ -11526,33 +11599,98 @@ body.theme-imagination {
     margin-left: 6px !important;
 }
 
+.topbar-right {
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    flex-shrink: 0 !important;
+    flex-wrap: nowrap !important;
+    white-space: nowrap !important;
+}
+
+.ak-enitocin-hub-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+    background: rgba(244, 63, 94, 0.15) !important;
+    border: 1px solid rgba(244, 63, 94, 0.45) !important;
+    color: #fda4af !important;
+    font-family: var(--font-mono, monospace) !important;
+    font-size: 10.5px !important;
+    font-weight: 700 !important;
+    padding: 0 8px !important;
+    height: 28px !important;
+    cursor: pointer !important;
+    transition: all 0.15s ease !important;
+    border-radius: 0px !important;
+    box-sizing: border-box !important;
+    white-space: nowrap !important;
+}
+
+.ak-enitocin-hub-btn:hover {
+    background: rgba(244, 63, 94, 0.3) !important;
+    border-color: #f43f5e !important;
+    color: #ffffff !important;
+}
+
+.ak-enitocin-hub-btn.active {
+    background: #f43f5e !important;
+    border-color: #f43f5e !important;
+    color: #ffffff !important;
+    box-shadow: 0 0 8px rgba(244, 63, 94, 0.45) !important;
+}
+
+.enitocin-hub-badge {
+    background: #f43f5e !important;
+    color: #ffffff !important;
+    padding: 1px 5px !important;
+    font-size: 9px !important;
+    font-weight: 800 !important;
+    border-radius: 2px !important;
+}
+
+.ak-enitocin-hub-btn.active .enitocin-hub-badge {
+    background: #ffffff !important;
+    color: #f43f5e !important;
+}
+
 .ak-movements-btn {
     display: inline-flex !important;
     align-items: center !important;
-    gap: 8px !important;
-    background: rgba(255, 255, 255, 0.08) !important;
-    border: 1px solid rgba(255, 255, 255, 0.25) !important;
-    color: #ffffff !important;
+    gap: 6px !important;
+    background: #111827 !important;
+    border: 1px solid #334155 !important;
+    color: #e2e8f0 !important;
     font-family: var(--font-mono) !important;
     font-size: 11px !important;
     font-weight: 700 !important;
-    padding: 4px 14px !important;
+    padding: 0 10px !important;
+    height: 28px !important;
     cursor: pointer !important;
     transition: all 0.15s ease !important;
-    border-radius: 14px !important;
+    border-radius: 0px !important;
+    box-sizing: border-box !important;
 }
 
 .ak-movements-btn:hover {
-    background: rgba(255, 255, 255, 0.2) !important;
-    border-color: #fff !important;
+    background: #1e293b !important;
+    border-color: #38bdf8 !important;
+    color: #38bdf8 !important;
+}
+
+.ak-movements-btn.active {
+    background: rgba(56, 189, 248, 0.15) !important;
+    border-color: #38bdf8 !important;
+    color: #38bdf8 !important;
 }
 
 .movements-badge {
-    background: #0284c7 !important;
-    color: #fff !important;
-    padding: 1px 6px !important;
+    background: #0ea5e9 !important;
+    color: #030712 !important;
+    padding: 1px 5px !important;
     font-size: 9px !important;
-    border-radius: 8px !important;
+    font-weight: 800 !important;
+    border-radius: 2px !important;
 }
 
 /* Main Stage: Left Rail + Right Carousel */

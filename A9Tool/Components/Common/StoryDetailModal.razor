@@ -1,6 +1,8 @@
 @using Core.Models.Entities
 @using Core.Services
 @inject StoryService StoryService
+@inject LoreVideoService LoreVideoService
+@inject IJSRuntime JS
 
 @if (IsOpen && Node != null)
 {
@@ -36,6 +38,19 @@
                             <span class="meta-label">TOTAL EPISODES:</span>
                             <span class="meta-val">@Node.Episodes.Count stages</span>
                         </div>
+                        @if (Node.ReleaseYear.HasValue)
+                        {
+                            <div class="meta-row">
+                                <span class="meta-label">RELEASE ERA:</span>
+                                <span class="meta-val">Year @Node.ReleaseYear @(Node.TimelineOrderIndex.HasValue && Node.TimelineOrderIndex < 100 ? $"• Lore #{Node.TimelineOrderIndex}" : "")</span>
+                            </div>
+                        }
+                        @if (!string.IsNullOrEmpty(Node.PrerequisiteHint))
+                        {
+                            <div class="meta-prereq-pill">
+                                🔗 @Node.PrerequisiteHint
+                            </div>
+                        }
                         <p class="meta-desc">@Node.Description</p>
                     </div>
 
@@ -75,9 +90,110 @@
                     </div>
                 </div>
 
-                <!-- Right Main Column: Chapter Details & Skip Summary -->
+                <!-- Right Main Column: Chapter Details, Skip Summary & Enitocin Lore Video -->
                 <div class="detail-main">
-                    @if (CurrentEpisode != null)
+                    <!-- Top View Switcher: Stage Dossier vs. Lore Recap Video -->
+                    <div class="detail-main-tabs">
+                        <button class="detail-tab-btn @(_activeRightTab == "dossier" ? "active" : "")"
+                                @onclick='() => _activeRightTab = "dossier"'>
+                            📜 STAGE SYNOPSIS &amp; CAST
+                        </button>
+                        <button class="detail-tab-btn enitocin-tab @(_activeRightTab == "enitocin" ? "active" : "")"
+                                @onclick='() => _activeRightTab = "enitocin"'>
+                            📺 LORE RECAP VIDEO
+                            @if (Node.LoreVideo != null)
+                            {
+                                <span class="enitocin-live-dot">RECAP AVAILABLE</span>
+                            }
+                        </button>
+                    </div>
+
+                    @if (!string.IsNullOrEmpty(Node.ReadingOrderNote))
+                    {
+                        <div class="reading-guide-callout">
+                            <span class="callout-ico">🧭</span>
+                            <div class="callout-body">
+                                <strong>READING ORDER GUIDE NOTE:</strong> @Node.ReadingOrderNote
+                            </div>
+                        </div>
+                    }
+
+                    @if (_activeRightTab == "enitocin")
+                    {
+                        <div class="enitocin-recap-panel">
+                            <!-- Prominent Creator Spotlight Banner (Big Recognition for Enitocin) -->
+                            <div class="enitocin-creator-banner">
+                                <div class="creator-left-avatar-col">
+                                    <div class="creator-avatar-badge">
+                                        <svg class="creator-yt-icon" viewBox="0 0 24 24" width="30" height="30" fill="#f43f5e">
+                                            <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
+                                        </svg>
+                                    </div>
+                                </div>
+                                <div class="creator-meta-col">
+                                    <div class="creator-title-row">
+                                        <span class="creator-hero-name">ENITOCIN</span>
+                                        <span class="creator-verified-badge">✓ CREATOR SPOTLIGHT</span>
+                                        <span class="creator-lang-badge">VIETNAMESE ARCHIVE</span>
+                                    </div>
+                                    <div class="creator-subhead">
+                                        ARKNIGHTS LORE SUMMARY &amp; ANALYSIS CHANNEL // @@enitocin
+                                    </div>
+                                    <p class="creator-tribute-text">
+                                        All lore summary &amp; deep-dive story analysis videos are written and narrated in Vietnamese by <strong>Enitocin</strong>. Special thanks to the creator for contributing this extensive lore archive to the Arknights community!
+                                    </p>
+                                </div>
+                                <div class="creator-action-col">
+                                    <button type="button" class="creator-btn-visit" @onclick="() => OpenExternalUrl(LoreVideoService.EnitocinChannelUrl)" title="Visit @@enitocin on YouTube">
+                                        <span>SUBSCRIBE @@ENITOCIN ↗</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            @if (Node.LoreVideo != null)
+                            {
+                                <div class="enitocin-video-header">
+                                    <div>
+                                        <span class="enitocin-channel-tag">NOW PLAYING // EPISODE LORE RECAP</span>
+                                        <h3 class="enitocin-video-title">@Node.LoreVideo.Title</h3>
+                                    </div>
+                                    <button type="button" class="enitocin-ext-btn" @onclick="() => OpenExternalUrl(Node.LoreVideo.WatchUrl)">
+                                        ↗ Open on YouTube
+                                    </button>
+                                </div>
+                                <div class="enitocin-iframe-wrap">
+                                    <iframe src="@Node.LoreVideo.EmbedUrl"
+                                            title="@Node.LoreVideo.Title"
+                                            frameborder="0"
+                                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                                            allowfullscreen>
+                                    </iframe>
+                                </div>
+                                <div class="enitocin-action-bar" style="margin-top: 14px; display: flex; gap: 10px;">
+                                    <button type="button" class="enitocin-launch-app-btn" @onclick="() => OpenExternalUrl(Node.LoreVideo.WatchUrl)">
+                                        ▶ Watch on YouTube (External Browser) ↗
+                                    </button>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="enitocin-empty-state">
+                                    <span class="empty-tv-ico">📺</span>
+                                    <h4>No Dedicated Standalone Video Matched for "@Node.Title"</h4>
+                                    <p>This storyline might be featured inside an omnibus recap video or not yet released as an individual episode on @@enitocin's channel.</p>
+                                    <div class="enitocin-fallback-actions">
+                                        <button type="button" class="enitocin-search-btn" @onclick="() => OpenExternalUrl(LoreVideoService.GetChannelSearchUrl(Node.Title))">
+                                            🔍 Search "@Node.Title" on @@enitocin's Channel ↗
+                                        </button>
+                                        <button type="button" class="enitocin-ext-btn" @onclick="() => OpenExternalUrl(LoreVideoService.EnitocinChannelUrl)">
+                                            🌐 Browse All @@enitocin Videos ↗
+                                        </button>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                    else if (CurrentEpisode != null)
                     {
                         <!-- Active Episode Header -->
                         <div class="ep-header-card">
@@ -94,7 +210,7 @@
                             </div>
                         </div>
 
-                        <!-- Official Skip Summary (Tóm tắt cốt truyện trong game) -->
+                        <!-- Official In-Game Skip Summary -->
                         <div class="ep-summary-section">
                             <div class="section-badge-bar">
                                 <span class="badge-icon">📜</span>
@@ -171,6 +287,13 @@
                             <button class="btn-read-story" @onclick="StartReading">
                                 ▶ READ FULL STORY SCRIPT
                             </button>
+
+                            @if (Node.LoreVideo != null)
+                            {
+                                <button class="btn-watch-enitocin" @onclick='() => _activeRightTab = "enitocin"'>
+                                    📺 LORE RECAP VIDEO
+                                </button>
+                            }
 
                             @if (!string.IsNullOrEmpty(Node.YouTubePvId))
                             {
@@ -355,6 +478,344 @@
         color: #0f172a;
         transform: scale(1.08);
     }
+
+    /* Enitocin Lore Video & Reading Order Styles */
+    .meta-prereq-pill {
+        margin-top: 6px;
+        background: rgba(56, 189, 248, 0.12);
+        border: 1px solid rgba(56, 189, 248, 0.35);
+        color: #7dd3fc;
+        font-size: 0.72rem;
+        font-weight: 700;
+        padding: 4px 8px;
+        border-radius: 5px;
+    }
+
+    .detail-main-tabs {
+        display: flex;
+        gap: 10px;
+        margin-bottom: 12px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        padding-bottom: 10px;
+    }
+
+    .detail-tab-btn {
+        background: rgba(15, 23, 42, 0.75);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        color: #94a3b8;
+        font-size: 0.76rem;
+        font-weight: 800;
+        letter-spacing: 0.6px;
+        padding: 8px 14px;
+        border-radius: 6px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        transition: all 0.2s ease;
+    }
+
+    .detail-tab-btn:hover {
+        color: #f8fafc;
+        border-color: rgba(56, 189, 248, 0.45);
+    }
+
+    .detail-tab-btn.active {
+        background: rgba(14, 165, 233, 0.2);
+        border-color: #38bdf8;
+        color: #38bdf8;
+    }
+
+    .detail-tab-btn.enitocin-tab.active {
+        background: rgba(244, 63, 94, 0.2);
+        border-color: #f43f5e;
+        color: #fda4af;
+    }
+
+    .enitocin-live-dot {
+        background: #f43f5e;
+        color: #ffffff;
+        font-size: 0.64rem;
+        font-weight: 900;
+        padding: 2px 6px;
+        border-radius: 4px;
+    }
+
+    .reading-guide-callout {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        background: rgba(245, 158, 11, 0.12);
+        border-left: 3px solid #f59e0b;
+        border-radius: 6px;
+        padding: 10px 12px;
+        margin-bottom: 12px;
+        font-size: 0.8rem;
+        color: #fde68a;
+        line-height: 1.45;
+    }
+
+    .enitocin-recap-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        flex: 1;
+    }
+
+    /* Prominent Creator Spotlight Banner */
+    .enitocin-creator-banner {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        background: linear-gradient(135deg, rgba(244, 63, 94, 0.16) 0%, rgba(15, 23, 42, 0.95) 100%);
+        border: 2px solid rgba(244, 63, 94, 0.5);
+        border-radius: 8px;
+        padding: 14px 18px;
+        position: relative;
+        overflow: hidden;
+        box-shadow: 0 4px 20px rgba(244, 63, 94, 0.15);
+    }
+
+    .enitocin-creator-banner::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 4px;
+        height: 100%;
+        background: #f43f5e;
+    }
+
+    .creator-avatar-badge {
+        width: 52px;
+        height: 52px;
+        background: #090e15;
+        border: 2px solid #f43f5e;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        box-shadow: 0 0 14px rgba(244, 63, 94, 0.4);
+    }
+
+    .creator-meta-col {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .creator-title-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    .creator-hero-name {
+        font-family: var(--font-bebas, sans-serif);
+        font-size: 1.6rem;
+        font-weight: 900;
+        letter-spacing: 1.5px;
+        color: #ffffff;
+        line-height: 1;
+        text-shadow: 0 0 10px rgba(244, 63, 94, 0.5);
+    }
+
+    .creator-verified-badge {
+        font-family: var(--font-mono, monospace);
+        font-size: 0.65rem;
+        font-weight: 800;
+        color: #030712;
+        background: #f43f5e;
+        padding: 2px 7px;
+        border-radius: 3px;
+        letter-spacing: 0.5px;
+    }
+
+    .creator-lang-badge {
+        font-family: var(--font-mono, monospace);
+        font-size: 0.65rem;
+        font-weight: 800;
+        color: #fda4af;
+        background: rgba(244, 63, 94, 0.2);
+        border: 1px solid rgba(244, 63, 94, 0.5);
+        padding: 2px 6px;
+        border-radius: 3px;
+        letter-spacing: 0.5px;
+    }
+
+    .creator-subhead {
+        font-family: var(--font-mono, monospace);
+        font-size: 0.72rem;
+        font-weight: 800;
+        color: #fda4af;
+        letter-spacing: 0.5px;
+        margin-top: 3px;
+    }
+
+    .creator-tribute-text {
+        font-size: 0.82rem;
+        color: #cbd5e1;
+        margin: 6px 0 0 0;
+        line-height: 1.45;
+    }
+
+    .creator-tribute-text strong {
+        color: #ffffff;
+    }
+
+    .creator-action-col {
+        flex-shrink: 0;
+    }
+
+    .creator-btn-visit {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        background: #f43f5e;
+        border: 1px solid #f43f5e;
+        color: #ffffff;
+        font-family: var(--font-mono, monospace);
+        font-size: 0.76rem;
+        font-weight: 800;
+        letter-spacing: 0.5px;
+        padding: 9px 16px;
+        border-radius: 4px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: all 0.2s ease;
+        box-shadow: 0 0 14px rgba(244, 63, 94, 0.4);
+    }
+
+    .creator-btn-visit:hover {
+        background: #e11d48;
+        border-color: #e11d48;
+        transform: translateY(-1px);
+        box-shadow: 0 0 20px rgba(244, 63, 94, 0.6);
+    }
+
+    .enitocin-video-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        background: rgba(15, 23, 42, 0.75);
+        border: 1px solid rgba(244, 63, 94, 0.3);
+        border-radius: 8px;
+        padding: 10px 14px;
+    }
+
+    .enitocin-channel-tag {
+        font-size: 0.68rem;
+        font-weight: 800;
+        color: #fb7185;
+        letter-spacing: 0.8px;
+        display: block;
+    }
+
+    .enitocin-video-title {
+        font-size: 1rem;
+        font-weight: 800;
+        color: #ffffff;
+        margin: 2px 0 0 0;
+    }
+
+    .enitocin-iframe-wrap {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        max-height: 410px;
+        background: #000;
+        border-radius: 8px;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .enitocin-iframe-wrap iframe {
+        width: 100%;
+        height: 100%;
+        display: block;
+    }
+
+    .enitocin-empty-state {
+        background: rgba(15, 23, 42, 0.65);
+        border: 1px dashed rgba(255, 255, 255, 0.18);
+        border-radius: 10px;
+        padding: 36px 24px;
+        text-align: center;
+        color: #cbd5e1;
+    }
+
+    .empty-tv-ico {
+        font-size: 2.4rem;
+        display: block;
+        margin-bottom: 10px;
+    }
+
+    .enitocin-fallback-actions {
+        display: flex;
+        justify-content: center;
+        gap: 12px;
+        margin-top: 16px;
+        flex-wrap: wrap;
+    }
+
+    .enitocin-search-btn, .enitocin-ext-btn {
+        background: rgba(244, 63, 94, 0.18);
+        border: 1px solid rgba(244, 63, 94, 0.45);
+        color: #fecdd3;
+        padding: 8px 14px;
+        border-radius: 6px;
+        font-size: 0.78rem;
+        font-weight: 800;
+        text-decoration: none;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .enitocin-search-btn:hover, .enitocin-ext-btn:hover {
+        background: #f43f5e;
+        color: #ffffff;
+    }
+
+    .enitocin-launch-app-btn {
+        background: rgba(239, 68, 68, 0.25);
+        border: 1px solid rgba(239, 68, 68, 0.6);
+        color: #fecaca;
+        padding: 9px 18px;
+        border-radius: 6px;
+        font-size: 0.82rem;
+        font-weight: 800;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        transition: all 0.2s ease;
+    }
+
+    .enitocin-launch-app-btn:hover {
+        background: #ef4444;
+        color: #ffffff;
+        box-shadow: 0 0 16px rgba(239, 68, 68, 0.45);
+        transform: translateY(-1px);
+    }
+
+    .btn-watch-enitocin {
+        background: rgba(244, 63, 94, 0.18);
+        border: 1px solid #f43f5e;
+        color: #fda4af;
+        font-size: 0.8rem;
+        font-weight: 800;
+        padding: 10px 16px;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .btn-watch-enitocin:hover {
+        background: #f43f5e;
+        color: #ffffff;
+    }
 </style>
 
 @code {
@@ -364,9 +825,12 @@
     [Parameter] public EventCallback OnClose { get; set; }
     [Parameter] public EventCallback<StoryEpisodeInfo> OnReadChapter { get; set; }
     [Parameter] public EventCallback<string> OnWatchPv { get; set; }
+    [Parameter] public string? InitialTab { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
 
     private StoryEpisodeInfo? CurrentEpisode;
+    private string _activeRightTab = "dossier";
+    private string? _lastNodeId;
     private string _summaryText = string.Empty;
     private bool _isLoadingSummary = false;
     private List<StoryCharacterShowcase> _appearingCharacters = new();
@@ -392,10 +856,23 @@
         return true;
     }
 
+    private int _selectVersion = 0;
+
     protected override async Task OnParametersSetAsync()
     {
         if (IsOpen && Node != null)
         {
+            Node.LoreVideo ??= LoreVideoService.MatchNodeToVideo(Node);
+
+            if (!string.IsNullOrEmpty(InitialTab))
+            {
+                _activeRightTab = InitialTab;
+            }
+            else if (_lastNodeId != Node.Id)
+            {
+                _lastNodeId = Node.Id;
+                _activeRightTab = "dossier";
+            }
             var targetEp = InitialEpisode ?? Node.Episodes.FirstOrDefault();
             if (targetEp != null && (CurrentEpisode == null || CurrentEpisode.StoryId != targetEp.StoryId))
             {
@@ -404,8 +881,35 @@
         }
     }
 
+    private async Task OpenExternalUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return;
+        try
+        {
+#if WINDOWS
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = url,
+                UseShellExecute = true
+            });
+            await Task.CompletedTask;
+#else
+            await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(new Uri(url));
+#endif
+        }
+        catch
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("open", url, "_blank");
+            }
+            catch { }
+        }
+    }
+
     private async Task SelectEpisode(StoryEpisodeInfo ep)
     {
+        int version = ++_selectVersion;
         CurrentEpisode = ep;
         _summaryText = string.Empty;
         _appearingCharacters.Clear();
@@ -415,14 +919,10 @@
 
         if (!string.IsNullOrEmpty(ep.StoryPath))
         {
-            var summaryTask = StoryService.GetStorySummaryAsync(ep.StoryPath);
-            var scriptTask = StoryService.GetStoryScriptAsync(ep.StoryId, ep.StoryPath, ep.StoryName);
+            var bundle = await StoryService.GetStoryScriptAsync(ep.StoryId, ep.StoryPath, ep.StoryName);
+            if (version != _selectVersion) return;
 
-            _summaryText = await summaryTask;
-            _isLoadingSummary = false;
-            StateHasChanged();
-
-            var bundle = await scriptTask;
+            _summaryText = bundle?.Summary ?? string.Empty;
             if (bundle?.CharactersAppearing != null)
             {
                 // Exclude generic placeholder voices like "Distant Voice", "???", etc.
@@ -430,8 +930,20 @@
                     .Where(c => IsValidCharacterName(c.Name))
                     .ToList();
             }
+
+            // Prefetch next episode in the background so sequential reading is instantaneous
+            if (Node?.Episodes != null)
+            {
+                int idx = Node.Episodes.IndexOf(ep);
+                if (idx >= 0 && idx + 1 < Node.Episodes.Count)
+                {
+                    var nextEp = Node.Episodes[idx + 1];
+                    StoryService.PrefetchStoryScript(nextEp.StoryId, nextEp.StoryPath, nextEp.StoryName);
+                }
+            }
         }
 
+        if (version != _selectVersion) return;
         _isLoadingSummary = false;
         _isLoadingCharacters = false;
         StateHasChanged();

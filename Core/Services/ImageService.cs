@@ -302,6 +302,19 @@ namespace Core.Services
         }
 
         /// <summary>
+        /// Counts the total number of cached image files on disk.
+        /// </summary>
+        public Task<int> GetCachedFileCountAsync()
+        {
+            return Task.Run(() =>
+            {
+                if (!Directory.Exists(_baseCachePath)) return 0;
+                var dirInfo = new DirectoryInfo(_baseCachePath);
+                return dirInfo.GetFiles("*", SearchOption.AllDirectories).Length;
+            });
+        }
+
+        /// <summary>
         /// Purges both the L1 in-memory cache and the L2 on-disk cache directory.
         /// </summary>
         public Task ClearCacheAsync()

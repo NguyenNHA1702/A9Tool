@@ -1,4 +1,4 @@
-using Core.DTOs.Response;
+﻿using Core.DTOs.Response;
 using Core.Enums;
 using Core.Github.DTOs.Response;
 using Core.Interfaces;
@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
@@ -77,6 +78,19 @@ namespace Core.Services
                 _logger.LogWarning("[GetByIdAsync] No operator found for ID: {Id}", id);
             }
             return detail;
+        }
+
+        public async Task<string?> GetNameById(string id)
+        {
+            var op = await _gameDataRepository.GetCharacterDetailAsync(id);
+            if (op != null)
+            {
+                _logger.LogInformation($"Name: {op.Name}");
+                return op.Name;
+            }
+
+            _logger.LogWarning("[GetNameById] No operator found for ID: {Id}", id);
+            return "unknow";
         }
 
         /// <summary>
@@ -360,7 +374,7 @@ namespace Core.Services
 
         /// <summary>
         /// Retrieves the entire item definition table.
-        /// </summary>
+        /// </summary>  
         public async Task<Dictionary<string, ItemData>?> GetItemTableAsync()
         {
             return await _gameDataRepository.GetItemTableAsync();
@@ -384,5 +398,199 @@ namespace Core.Services
         /// Alias for GetItemByIdAsync.
         /// </summary>
         public Task<ItemData?> GetItemAsync(string? itemId) => GetItemByIdAsync(itemId);
+
+        public async Task<OperatorHandbook?> GetOperatorHandbookAsync(string charId)
+        {
+            var table = await _gameDataRepository.GetHandbookInfoTableAsync();
+            HandbookCharInfo? rawInfo = null;
+
+            if (table != null && table.HandbookDict.TryGetValue(charId, out var info))
+            {
+                rawInfo = info;
+            }
+            else
+            {
+                _logger.LogInformation("[GetOperatorHandbookAsync] Operator {CharId} not found in EN handbook table. Falling back to CN table...", charId);
+                var cnTable = await _gameDataRepository.GetHandbookInfoTableCNAsync();
+                if (cnTable != null && cnTable.HandbookDict.TryGetValue(charId, out var cnInfo))
+                {
+                    rawInfo = cnInfo;
+                }
+            }
+
+            if (rawInfo == null)
+            {
+                _logger.LogWarning("[GetOperatorHandbookAsync] Operator {CharId} not found in either EN or CN handbook tables.", charId);
+                return null;
+            }
+
+            var handbook = new OperatorHandbook
+            {
+                CharId = rawInfo.CharID,
+                CodeName = rawInfo.InfoName
+            };
+
+            foreach (var g in rawInfo.StoryTextAudio)
+            {
+                var story = g.Stories.FirstOrDefault();
+
+                if (story == null || string.IsNullOrWhiteSpace(story.StoryText)) continue;
+
+                var text = story.StoryText;
+
+                switch (g.StoryTitle)
+                {
+                    case "Basic Info":
+                    case string t when t.Contains("基础档案"):
+                        handbook.BasicInfo = ParseBasicInfo(text);
+                        handbook.IsInfected = text.Contains("Infection confirmed")
+                            || text.Contains("Originium crystals")
+                            || text.Contains("体表可见")
+                            || (text.Contains("源石感染") && !text.Contains("未见"));
+                        break;
+                    case "Physical Exam":
+                    case string t when t.Contains("综合体检"):
+                        handbook.PhysicalExam = ParsePhysicalExam(text);
+                        break;
+                    case "Clinical Analysis":
+                    case string t when t.Contains("临床诊断分析"):
+                        handbook.ClinicalAnalysis = text;
+                        break;
+                    case string title when title.StartsWith("Archive File") || title.Contains("档案资料"):
+                        handbook.ArchiveFiles.Add(new HandbookArchiveFile
+                        {
+                            Title = title,
+                            Content = text,
+                            UnlockCondition = $"Trust {story.UnLockParam}%"
+                        });
+                        break;
+                    case "Promotion Record":
+                    case string t when t.Contains("晋升记录") || t.Contains("晋升资料"):
+                        handbook.PromotionRecord = text;
+                        break;
+                }
+            }
+            return handbook;
+        }
+
+        private static HandbookPhysicalExam ParsePhysicalExam(string text)
+        {
+            return new HandbookPhysicalExam
+            {
+                PhysicalStrength = GetLineValue(text, "[Physical Strength]", "【物理强度】"),
+                Mobility = GetLineValue(text, "[Mobility]", "【战场机动】"),
+                PhysicalResilience = GetLineValue(text, "[Physical Resilience]", "【生理耐受】"),
+                TacticalAcumen = GetLineValue(text, "[Tactical Acumen]", "【战术规划】"),
+                CombatSkill = GetLineValue(text, "[Combat Skill]", "【战斗技巧】"),
+                OriginiumArtsAssimilation = GetLineValue(text,
+                    "[Originium Arts Assimilation]",
+                    "[Originium Arts Assilimation]",
+                    "[Originium Arts Adaptability]",
+                    "【源石技艺适应性】")
+            };
+        }
+
+        private static HandbookBasicInfo ParseBasicInfo(string text)
+        {
+            return new HandbookBasicInfo
+            {
+                Gender = GetLineValue(text, "[Gender]", "【性别】", "[Sex]"),
+                CombatExperience = GetLineValue(text, "[Combat Experience]", "【战斗经验】"),
+                PlaceOfBirth = GetLineValue(text, "[Place of Birth]", "【出身地】"),
+                DateOfBirth = GetLineValue(text, "[Date of Birth]", "【生日】"),
+                Race = GetLineValue(text, "[Race]", "【种族】"),
+                Height = GetLineValue(text, "[Height]", "【身高】"),
+                InfectionStatusSummary = GetLineValue(text, "[Infection Status]", "【矿石病感染情况】")
+            };
+        }
+
+        private static string GetLineValue(string text, params string[] tags)
+        {
+            var lines = text.Split('\n');
+
+            foreach (var line in lines)
+            {
+                var trimmed = line.Trim();
+                foreach (var tag in tags)
+                {
+                    if (trimmed.StartsWith(tag, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return trimmed.Substring(tag.Length).Trim();
+                    }
+                }
+            }
+
+            return "Unknown";
+        }
+
+        /// <summary>
+        /// Retrieves all skins/outfits for a given operator ID from skin_table.json (with CN fallback).
+        /// </summary>
+        /// <summary>
+        /// Retrieves all voice lines for a given operator ID from charword_table.json (with CN fallback).
+        /// </summary>
+        public async Task<List<CharWordData>> GetOperatorVoiceLinesAsync(string charId)
+        {
+            if (string.IsNullOrWhiteSpace(charId)) return new List<CharWordData>();
+
+            var table = await _gameDataRepository.GetCharWordTableAsync();
+            List<CharWordData> lines = new();
+
+            if (table?.CharWords != null)
+            {
+                lines = table.CharWords.Values
+                    .Where(w => string.Equals(w.CharId, charId, StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(w.WordKey, charId, StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(w => w.WordKey)
+                    .ThenBy(w => w.VoiceIndex)
+                    .ToList();
+            }
+
+            if (lines.Count == 0)
+            {
+                var cnTable = await _gameDataRepository.GetCharWordTableCNAsync();
+                if (cnTable?.CharWords != null)
+                {
+                    lines = cnTable.CharWords.Values
+                        .Where(w => string.Equals(w.CharId, charId, StringComparison.OrdinalIgnoreCase) ||
+                                    string.Equals(w.WordKey, charId, StringComparison.OrdinalIgnoreCase))
+                        .OrderBy(w => w.WordKey)
+                        .ThenBy(w => w.VoiceIndex)
+                        .ToList();
+                }
+            }
+
+            return lines;
+        }
+
+        public async Task<List<CharSkinData>> GetOperatorSkinsAsync(string charId)
+        {
+            if (string.IsNullOrWhiteSpace(charId)) return new List<CharSkinData>();
+
+            var table = await _gameDataRepository.GetSkinTableAsync();
+            List<CharSkinData> skins = new();
+
+            if (table?.CharSkins != null)
+            {
+                skins = table.CharSkins.Values
+                    .Where(s => string.Equals(s.CharId, charId, StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(s => s.DisplaySkin?.SortId ?? 0)
+                    .ToList();
+            }
+
+            if (skins.Count == 0)
+            {
+                var cnTable = await _gameDataRepository.GetSkinTableCNAsync();
+                if (cnTable?.CharSkins != null)
+                {
+                    skins = cnTable.CharSkins.Values
+                        .Where(s => string.Equals(s.CharId, charId, StringComparison.OrdinalIgnoreCase))
+                        .OrderBy(s => s.DisplaySkin?.SortId ?? 0)
+                        .ToList();
+                }
+            }
+
+            return skins;
+        }
     }
 }

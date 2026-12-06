@@ -22,8 +22,8 @@
                 <div class="op-tactical-sub">// RHODES ISLAND PERSONNEL DATABASE</div>
                 <h1 class="op-tactical-title">OPERATOR ROSTER</h1>
             </div>
-            <div class="op-count-badge cursor-pointer" @onclick="ResetCache">
-                TOTAL: <strong>@FilteredCharacters.Count()</strong> DEPLOYABLE
+            <div class="op-count-badge cursor-pointer" @onclick="ResetCache" title="Click to reset cache &amp; reload operators from GitHub">
+                TOTAL: <strong>@FilteredCharacters.Count()</strong> DEPLOYABLE ⟳
             </div>
         </div>
 
@@ -33,9 +33,10 @@
                    class="search-input"
                    placeholder="Search operator..."
                    @bind="searchTerm"
-                   @bind:event="oninput" />
+                   @bind:event="oninput"
+                   @bind:after="ResetDisplayCount" />
 
-            <select class="filter-select" @bind="selectRarity">
+            <select class="filter-select" @bind="selectRarity" @bind:after="ResetDisplayCount">
                 <option value="">All Rarities</option>
                 <option value="TIER_6">6★ Amber</option>
                 <option value="TIER_5">5★ Gold</option>
@@ -45,7 +46,7 @@
                 <option value="TIER_1">1★ Grey</option>
             </select>
 
-            <select class="filter-select" @bind="selectFaction">
+            <select class="filter-select" @bind="selectFaction" @bind:after="ResetDisplayCount">
                 <option value="">All Factions</option>
                 @foreach (var faction in AvailableFactions)
                 {
@@ -65,7 +66,7 @@
                 <option value="SPECIAL">Specialist</option>
             </select>
 
-            <select class="filter-select" @bind="selectSubProfession">
+            <select class="filter-select" @bind="selectSubProfession" @bind:after="ResetDisplayCount">
                 <option value="">All Sub-Professions</option>
                 @foreach (var sub in AvailableSubProfessions)
                 {
@@ -76,7 +77,7 @@
 
         <!-- --- Operator Cards Grid (1:2.4 Tall Card • 45° Chamfered Cut) --- -->
         <div class="roster-grid-layout">
-            @foreach (var op in FilteredCharacters)
+            @foreach (var op in DisplayedCharacters)
             {
                 var id = op.Id?.ToLower() ?? "";
                 var rNum = GetRarityNumber(op.Rarity);
@@ -94,11 +95,11 @@
                         </div>
 
                         <!-- Main Character Portrait Full -->
-                        <A9Tool.Components.Common.LazyImage Class="card-portrait-full"
-                                                            Src="@($"https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/charportraits/{id}_1.png")"
-                                                            FallbackSrc="@($"https://raw.githubusercontent.com/Aceship/Arknight-Images/main/characters/{id}.png")"
-                                                            Category="avatars"
-                                                            Alt="@op.Name" />
+                        <img class="card-portrait-full"
+                             src="@($"https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/charportraits/{id}_1.png")"
+                             onerror="@($"this.onerror=null;this.src='https://raw.githubusercontent.com/Aceship/Arknight-Images/main/characters/{id}.png';")"
+                             alt="@op.Name"
+                             loading="lazy" />
 
                         <!-- Faint Faction Watermark Logo (Chìm Trong Card) -->
                         @if (!string.IsNullOrEmpty(op.NationId))
@@ -114,7 +115,14 @@
                         <div class="card-foot-overlay">
                             <div class="card-name-title">@op.Name</div>
                             <div class="card-sub-info">
-                                <span class="card-faction-tag">@(string.IsNullOrEmpty(op.NationId) ? "RHODES ISLAND" : FormatNation(op.NationId).ToUpper())</span>
+                                <span class="card-faction-tag">
+                                    <img class="card-faction-icon-inline"
+                                         src="@GetFactionLogoUrl(op.NationId)"
+                                         alt="Faction"
+                                         loading="lazy"
+                                         onerror="this.style.display='none';" />
+                                    <span>@(string.IsNullOrEmpty(op.NationId) ? "RHODES ISLAND" : FormatNation(op.NationId).ToUpper())</span>
+                                </span>
                                 <span class="card-subprof-tag">@(string.IsNullOrEmpty(op.SubProfessionId) ? FormatProfession(op.Profession) : FormatSubProfession(op.SubProfessionId))</span>
                             </div>
                         </div>
@@ -122,6 +130,15 @@
                 </div>
             }
         </div>
+
+        @if (FilteredCharacters.Count() > displayCount)
+        {
+            <div class="roster-load-more-container">
+                <button class="roster-load-more-btn" @onclick="LoadMore">
+                    <span>DEPLOY MORE OPERATORS // SHOWING @Math.Min(displayCount, FilteredCharacters.Count()) OF @FilteredCharacters.Count() (+@PageBatchSize) ▶</span>
+                </button>
+            </div>
+        }
 
         <!-- Floating Tactical Fast-Scroll Rail (Vuốt / Jump Rarity Cực Nhanh) -->
         <aside class="roster-fast-rail" title="Tactical Fast Scroll & Rarity Jump">
@@ -145,6 +162,19 @@
     private string selectFaction = "";
     private string selectProfession = "";
     private string selectSubProfession = "";
+
+    private int displayCount = 60;
+    private const int PageBatchSize = 60;
+
+    private void ResetDisplayCount()
+    {
+        displayCount = PageBatchSize;
+    }
+
+    private void LoadMore()
+    {
+        displayCount += PageBatchSize;
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -186,6 +216,7 @@
 
     private void OnProfessionChanged()
     {
+        ResetDisplayCount();
         if (!string.IsNullOrEmpty(selectSubProfession))
         {
             var exists = AvailableSubProfessions.Contains(selectSubProfession, StringComparer.OrdinalIgnoreCase);
@@ -204,6 +235,8 @@
         .Where(c => string.IsNullOrEmpty(selectProfession) || c.Profession == selectProfession)
         .Where(c => string.IsNullOrEmpty(selectSubProfession) || string.Equals(c.SubProfessionId, selectSubProfession, StringComparison.OrdinalIgnoreCase))
         ?? Enumerable.Empty<Character>();
+
+    private IEnumerable<Character> DisplayedCharacters => FilteredCharacters.Take(displayCount);
 
     [Parameter] public string? Id { get; set; }
 
@@ -262,19 +295,32 @@
 
     private string GetClassIconUrl(string? p) => p switch
     {
-        "PIONEER" => "https://raw.githubusercontent.com/Aceship/Arknight-Images/main/classes/class_vanguard.png",
-        "WARRIOR" => "https://raw.githubusercontent.com/Aceship/Arknight-Images/main/classes/class_guard.png",
-        "TANK" => "https://raw.githubusercontent.com/Aceship/Arknight-Images/main/classes/class_defender.png",
-        "SNIPER" => "https://raw.githubusercontent.com/Aceship/Arknight-Images/main/classes/class_sniper.png",
-        "CASTER" => "https://raw.githubusercontent.com/Aceship/Arknight-Images/main/classes/class_caster.png",
-        "MEDIC" => "https://raw.githubusercontent.com/Aceship/Arknight-Images/main/classes/class_medic.png",
-        "SUPPORT" => "https://raw.githubusercontent.com/Aceship/Arknight-Images/main/classes/class_supporter.png",
-        "SPECIAL" => "https://raw.githubusercontent.com/Aceship/Arknight-Images/main/classes/class_specialist.png",
-        _ => "https://raw.githubusercontent.com/Aceship/Arknight-Images/main/classes/class_caster.png"
+        "PIONEER" => "/assets/icons/classes/class_vanguard.png",
+        "WARRIOR" => "/assets/icons/classes/class_guard.png",
+        "TANK" => "/assets/icons/classes/class_defender.png",
+        "SNIPER" => "/assets/icons/classes/class_sniper.png",
+        "CASTER" => "/assets/icons/classes/class_caster.png",
+        "MEDIC" => "/assets/icons/classes/class_medic.png",
+        "SUPPORT" => "/assets/icons/classes/class_supporter.png",
+        "SPECIAL" => "/assets/icons/classes/class_specialist.png",
+        _ => "/assets/icons/classes/class_caster.png"
     };
 
     private async Task ResetCache()
-       => await service.ResetCache();
+    {
+        LoadingService.Show("PRTS ROSTER SYNC", "RESETTING CACHE & SYNCHRONIZING OPERATOR DATA...", 40);
+        try
+        {
+            await service.ResetCache();
+            LoadingService.UpdateProgress(85, "RELOADING DEPLOYABLE OPERATORS...");
+            list = await service.GetAllAsync();
+            StateHasChanged();
+        }
+        finally
+        {
+            LoadingService.Hide();
+        }
+    }
 
     private string FormatNation(string? n) => n?.ToLower() switch
     {
@@ -311,6 +357,7 @@
 
     private void QuickFilterRarity(string rarity)
     {
+        ResetDisplayCount();
         if (selectRarity == rarity)
         {
             selectRarity = "";

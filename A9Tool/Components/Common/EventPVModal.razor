@@ -60,6 +60,14 @@
         get
         {
             if (string.IsNullOrEmpty(VideoUrl)) return null;
+            if (VideoUrl.Contains("listType=search"))
+            {
+                var qMatch = System.Text.RegularExpressions.Regex.Match(VideoUrl, @"list=([^&]+)");
+                if (qMatch.Success)
+                {
+                    return $"https://www.youtube.com/results?search_query={qMatch.Groups[1].Value}";
+                }
+            }
             var match = System.Text.RegularExpressions.Regex.Match(VideoUrl, @"embed/([^?&]+)");
             if (match.Success)
             {

@@ -146,16 +146,15 @@ A9Tools/
 
 | Tích | Mã Task | Tên & Chi tiết Task | Thời gian | Độ quan trọng | Trạng thái |
 | :---: | :---: | :--- | :---: | :---: | :---: |
-| [ ] | A9-611 | **Xử lý triệt để Cảnh báo Build & Null Reference:** Khắc phục toàn bộ các cảnh báo biên dịch CS8602, CS8604, CS8601 (dereference of a possibly null reference) trong `OperatorDetail.razor` và `Calculator.razor` do AI sinh code tự động. | 2h | 🔥 Rất cao | `ToDo` |
-| [ ] | A9-612 | **Chuẩn hóa Logic Tính toán & State Binding:** Rà soát lại logic tính chỉ số động theo cấp độ, đồng bộ Potential/Elite/Module không để bị lệch công thức game; sửa các biến thừa chưa dùng (`showLightbox`...). | 2h | ⚡ Cao | `ToDo` |
-| [ ] | A9-613 | **Tối ưu UX & Responsive Layout:** Khắc phục tình trạng tràn chữ, co giật layout hoặc nút bấm quá nhỏ trên màn hình bé; kiểm tra luồng điều hướng giữa các trang không bị delay hay đơ giao diện. | 2h | ⚡ Cao | `ToDo` |
+| [ ] | A9-611 | **Xử lý triệt để Cảnh báo Build & Null Reference:** Xem xét các chức năng do AI sinh code tự động. | 2h | 🔥 Rất cao | `ToDo` |
+| [ ] | A9-612 | **Tối ưu UX & Responsive Layout:** Vẽ tay lại CSS theo chuẩn game gốc ở epic 6.2  | 2h | ⚡ Cao | `ToDo` |
 
 #### 📋 Epic 6.2: Vẽ Lại CSS & Tích Hợp Asset Game Gốc (Game Asset & CSS Remaster - Thời gian ước lượng: ~8h)
 
 | Tích | Mã Task | Tên & Chi tiết Task | Thời gian | Độ quan trọng | Trạng thái |
 | :---: | :---: | :--- | :---: | :---: | :---: |
-| [ ] | A9-621 | **Thay thế Khung Thẻ & Đèn Độ Hiếm Bằng Asset Gốc:** Sử dụng trực tiếp sprite từ `ArknightsAssets2` (`sprite_rartylight_1..6.png`, `sprite_upperhub_1..6.png`, `sprite_star_1..6.png`) thay thế cho hiệu ứng border CSS tự vẽ thô sơ. | 2.5h | 🎨 Thẩm mỹ | `ToDo` |
-| [ ] | A9-622 | **Tích hợp Bộ Icon Chỉ Số & Nút Bấm In-game:** Áp dụng bộ sprite in-game chính thức cho các chỉ số ATK, DEF, HP, RES, Block, Cost (`panel_chara_one/icon_*.png`) và nút quay lại (`image_btn_back.png`). | 2h | 🎨 Thẩm mỹ | `ToDo` |
+| [ ] | A9-621 | **Thay thế Khung Thẻ & Đèn Độ Hiếm Bằng Asset Gốc:** Sử dụng trực tiếp sprite từ `ArknightsAssets2` thay thế cho hiệu ứng CSS AI vẽ. | 2.5h | 🎨 Thẩm mỹ | `ToDo` |
+| [ ] | A9-622 | **Tích hợp Bộ Icon Chỉ Số & Nút Bấm In-game:** Áp dụng bộ sprite in-game. | 2h | 🎨 Thẩm mỹ | `ToDo` |
 | [ ] | A9-623 | **Watermark Mờ Phe Phái & Biểu Tượng Class Khổng Lồ:** Đưa Logo Tháp Rhodes Island (`logo_rhodes.png`), 44 Camp Logos (`camplogo/logo_*.png`) và Profession large icons (`icon_*_large.png`) in chìm mờ (`opacity: 0.05 - 0.08`) làm nền canvas trang chi tiết. | 2h | 🎨 Thẩm mỹ | `ToDo` |
 | [ ] | A9-624 | **Dọn dẹp & Tinh gọn `app.css`:** Tái cấu trúc file CSS, loại bỏ các rule thừa trùng lặp, áp dụng triệt để Design Tokens chuẩn `--prts-*`, tuân thủ nghiêm ngặt `border-radius: 0px` và font số cố định `tabular-nums`. | 1.5h | 🛠️ Trung bình | `ToDo` |
 

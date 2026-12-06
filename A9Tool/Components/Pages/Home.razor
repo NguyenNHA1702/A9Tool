@@ -1,14 +1,19 @@
 @page "/"
 @using System.Text.Json
 @using Core.Models.Entities
+@using Core.Services
 @inject NavigationManager Navigation
+@inject CharacterService CharacterService
 @inject IJSRuntime JS
 
 <div class="prts-home-viewport">
     <!-- Cinematic Arknights Background with Dark Blueprint Vignette -->
-    <div class="home-bg-layer" style="background-image: url('@currentBackgroundUrl');"></div>
+    <div class="home-bg-layer" style="background-image: url('@currentAtmosphere.Url');"></div>
     <div class="home-blueprint-grid-overlay"></div>
     <div class="home-vignette-overlay"></div>
+
+    <!-- Hidden native audio element for PRTS BGM streaming -->
+    <audio id="prts-home-bgm-audio" loop preload="auto"></audio>
 
     <!-- Doctor Command Center Layout (Arknights Authentic Operations Deck) -->
     <div class="home-stage-container">
@@ -17,12 +22,12 @@
         <div class="assistant-operator-stage">
             <div class="assistant-art-wrapper">
                 <img class="assistant-portrait"
-                     src="@currentAssistant.ArtUrl"
-                     alt="@currentAssistant.Name"
+                     src="@currentAssistantArt"
+                     alt="@currentAssistantName"
                      @onerror="OnAssistantArtError" />
                 
                 <!-- Faint Faction Watermark Behind Character -->
-                <div class="assistant-faction-watermark">@currentAssistant.Faction</div>
+                <div class="assistant-faction-watermark">@currentAssistantFaction</div>
             </div>
 
             <!-- Assistant Dialogue & Badge -->
@@ -30,15 +35,18 @@
                 <div class="assistant-meta-row">
                     <span class="assistant-tag">ASSISTANT OPERATOR</span>
                     <span class="assistant-trust">TRUST 200%</span>
-                    <button class="assistant-shuffle-btn" @onclick="ShuffleAssistant" title="Switch Assistant Operator">
-                        SWITCH ⟳
+                    <button class="assistant-select-btn" @onclick="OpenOperatorPicker" title="Select Assistant Operator from Roster">
+                        SELECT ◈
+                    </button>
+                    <button class="assistant-shuffle-btn" @onclick="ShuffleAssistant" title="Switch to Random Operator">
+                        RANDOM ⟳
                     </button>
                 </div>
-                <div class="assistant-name-title">@currentAssistant.Name</div>
-                <div class="assistant-class-faction">@currentAssistant.Class.ToUpper() • @currentAssistant.Faction.ToUpper()</div>
+                <div class="assistant-name-title">@currentAssistantName</div>
+                <div class="assistant-class-faction">@currentAssistantClass.ToUpperInvariant() • @currentAssistantFaction.ToUpperInvariant()</div>
                 <div class="assistant-dialogue-bubble">
                     <span class="quote-mark">“</span>
-                    @currentAssistant.Quote
+                    @currentAssistantQuote
                     <span class="quote-mark">”</span>
                 </div>
             </div>
@@ -47,7 +55,7 @@
         <!-- Right Side: Tactical Control Dashboard -->
         <div class="home-control-deck">
             
-            <!-- Top Row: Originium & Pulls Target Card + Terminal Card (Replaced Sanity as requested) -->
+            <!-- Top Row: Originium Target Card + Active Terminal Card -->
             <div class="deck-top-row">
                 <!-- Originium & Pull Target Card (Clickable -> /calculator) -->
                 <div class="originium-status-card blueprint-motif" @onclick='() => NavigateTo("/calculator")' title="Click to open PRTS Planner & Calculator">
@@ -75,12 +83,12 @@
                 </div>
 
                 <!-- Terminal Mission Card (Clickable -> Story) -->
-                <div class="terminal-banner-card blueprint-motif" @onclick='() => NavigateTo("/story")' title="Truy cập PRTS Terminal & Biên niên sử">
+                <div class="terminal-banner-card blueprint-motif" @onclick='() => NavigateTo("/story")' title="Access PRTS Terminal & Story Archives">
                     <div class="terminal-card-header">
                         <span class="term-status-pill @(activeStoryTarget != null ? "status-reading" : "")">
-                            @(activeStoryTarget != null ? "TRANSMISSION // ĐANG ĐỌC" : "CURRENT OPERATION")
+                            @(activeStoryTarget != null ? "TRANSMISSION // ACTIVE SESSION" : "CURRENT OPERATION")
                         </span>
-                        <span class="term-loc">@(activeStoryTarget != null ? activeStoryTarget.Title.ToUpper() : "15-1 THE END OF PAST")</span>
+                        <span class="term-loc">@(activeStoryTarget != null ? activeStoryTarget.Title.ToUpper() : "EPISODE 16 // ABNORMAL SPECTRUM")</span>
                     </div>
                     <div class="terminal-card-body">
                         <div>
@@ -90,8 +98,8 @@
                                 var pct = activeStoryTarget.TotalLines > 0 ? (int)((double)activeStoryTarget.LineIndex / activeStoryTarget.TotalLines * 100) : 0;
                                 <div class="term-subtitle term-bookmark-progress">
                                     <div class="bm-prog-line">
-                                        <span class="bm-prog-badge">TIẾN ĐỘ: LINE @(activeStoryTarget.LineIndex + 1)/@activeStoryTarget.TotalLines (@(pct)%)</span>
-                                        <span class="bm-res-hint">ĐỌC TIẾP ▶</span>
+                                        <span class="bm-prog-badge">PROGRESS: LINE @(activeStoryTarget.LineIndex + 1)/@activeStoryTarget.TotalLines (@(pct)%)</span>
+                                        <span class="bm-res-hint">RESUME ▶</span>
                                     </div>
                                     @if (!string.IsNullOrEmpty(activeStoryTarget.LineExcerpt))
                                     {
@@ -119,10 +127,10 @@
                 </div>
             </div>
 
-            <!-- Main Interactive Hub Tiles with Blueprint Motif (Screenshot 3 Style) -->
+            <!-- Main Interactive Hub Tiles with Blueprint Motif -->
             <div class="deck-action-grid">
                 
-                <!-- 1. Operator Management (Prominent Industrial Tile) -->
+                <!-- 1. Operator Management -->
                 <div class="action-card-tile card-operator-management blueprint-motif" @onclick='() => NavigateTo("/operators")'>
                     <div class="bp-watermark-rook">
                         <svg viewBox="0 0 24 24" width="90" height="90" fill="currentColor">
@@ -135,7 +143,7 @@
                     </div>
                     <div class="card-tile-content">
                         <div class="tile-title-main">OPERATOR</div>
-                        <div class="tile-sub-title">MANAGEMENT & COMBAT ROSTER</div>
+                        <div class="tile-sub-title">MANAGEMENT &amp; COMBAT ROSTER</div>
                     </div>
                     <div class="card-tile-footer">
                         <span class="tile-desc-hint">Inspect 300+ Operators • Skills • Modules</span>
@@ -147,7 +155,7 @@
                     <div class="bp-corner bottom-right">+</div>
                 </div>
 
-                <!-- 2. HR Recruitment (Vibrant Cyan Arknights Tab Motif) -->
+                <!-- 2. HR Recruitment -->
                 <div class="action-card-tile card-recruitment blueprint-motif" @onclick='() => NavigateTo("/recruitment")'>
                     <div class="card-tile-top">
                         <span class="tile-code-tag">HR.03 // HEADHUNT</span>
@@ -155,7 +163,7 @@
                     </div>
                     <div class="card-tile-content">
                         <div class="tile-title-main">RECRUITMENT</div>
-                        <div class="tile-sub-title">TAG COMBINATIONS & RARITY PROBABILITIES</div>
+                        <div class="tile-sub-title">TAG COMBINATIONS &amp; PROBABILITIES</div>
                     </div>
                     <div class="card-tile-footer">
                         <span class="tile-desc-hint">Top Operator • Senior • Guaranteed 4★/5★/6★</span>
@@ -174,10 +182,10 @@
                     </div>
                     <div class="card-tile-content">
                         <div class="tile-title-main">ARCHIVES</div>
-                        <div class="tile-sub-title">CANONICAL STORY TIMELINE & FACTION LOGS</div>
+                        <div class="tile-sub-title">CANONICAL TIMELINE &amp; FACTION LOGS</div>
                     </div>
                     <div class="card-tile-footer">
-                        <span class="tile-desc-hint">Main Theme • Intermezzi • Side Stories</span>
+                        <span class="tile-desc-hint">Main Theme Ep 0–16 • Intermezzi • Side Stories</span>
                         <span class="tile-action-arrow">VIEW LOGS ▶</span>
                     </div>
                     <div class="bp-corner top-left">+</div>
@@ -186,7 +194,7 @@
                     <div class="bp-corner bottom-right">+</div>
                 </div>
 
-                <!-- 4. Tactical Calculator & Upgrade Planner (Replaces plain settings tile) -->
+                <!-- 4. Tactical Calculator & Upgrade Planner -->
                 <div class="action-card-tile card-calculator blueprint-motif" @onclick='() => NavigateTo("/calculator")'>
                     <div class="card-tile-top">
                         <span class="tile-code-tag">CALC.05 // LOGISTICS</span>
@@ -194,10 +202,10 @@
                     </div>
                     <div class="card-tile-content">
                         <div class="tile-title-main">CALCULATOR</div>
-                        <div class="tile-sub-title">UPGRADE RESOURCES & ORIGINIUM SPARK</div>
+                        <div class="tile-sub-title">UPGRADE RESOURCES &amp; ORIGINIUM SPARK</div>
                     </div>
                     <div class="card-tile-footer">
-                        <span class="tile-desc-hint">LMD, EXP, Chips & Pull Accumulation Tracker</span>
+                        <span class="tile-desc-hint">LMD, EXP, Elite Chips &amp; Headhunting Goals</span>
                         <span class="tile-action-arrow">OPEN ▶</span>
                     </div>
                     <div class="bp-corner top-left">+</div>
@@ -208,12 +216,53 @@
 
             </div>
 
+            <!-- PRTS Tactical Audio Player Deck (Authentic Monster Siren / Terra Broadcast) -->
+            <div class="home-audio-player-deck blueprint-motif">
+                <div class="audio-deck-left">
+                    <div class="audio-eq-bars @(isPlayingBgm ? "playing" : "")" title="@(isPlayingBgm ? "Audio Playing" : "Audio Paused")">
+                        <span></span><span></span><span></span><span></span>
+                    </div>
+                    <div class="audio-track-info">
+                        <div class="audio-status-line">
+                            <span class="audio-live-dot @(isPlayingBgm ? "active" : "")">●</span>
+                            <span class="audio-prts-tag">PRTS // MONSTER SIREN BROADCAST</span>
+                            <span class="audio-track-counter">[@(currentTrackIdx + 1)/@bgmTracks.Count]</span>
+                        </div>
+                        <div class="audio-title-line">
+                            <strong class="audio-track-name">@currentTrack.Title</strong>
+                            <span class="audio-track-desc">— @currentTrack.Subtitle</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="audio-deck-right">
+                    <button type="button" class="audio-btn" @onclick="PrevTrack" title="Previous Track">
+                        ⏮
+                    </button>
+                    <button type="button" class="audio-btn audio-btn-play @(isPlayingBgm ? "playing" : "")" @onclick="TogglePlayBgm" title="@(isPlayingBgm ? "Pause BGM" : "Play BGM")">
+                        @(isPlayingBgm ? "❚❚" : "▶")
+                    </button>
+                    <button type="button" class="audio-btn" @onclick="NextTrack" title="Next Track">
+                        ⏭
+                    </button>
+                    <div class="audio-vol-container" title="BGM Volume: @((int)(bgmVolume * 100))%">
+                        <span class="vol-icon">@(bgmVolume > 0 ? "🔊" : "🔇")</span>
+                        <input type="range" class="audio-vol-slider" min="0" max="1" step="0.05" value="@bgmVolume" @oninput="OnVolumeSliderChanged" />
+                    </div>
+                </div>
+
+                <div class="bp-corner top-left">+</div>
+                <div class="bp-corner top-right">+</div>
+                <div class="bp-corner bottom-left">+</div>
+                <div class="bp-corner bottom-right">+</div>
+            </div>
+
             <!-- Bottom Tactical Ticker Bar -->
             <div class="home-footer-ticker">
                 <span class="ticker-dot"></span>
-                <span class="ticker-text">RHODES ISLAND PHARMACEUTICAL TACTICAL KERNEL // SYSTEM OPERATIONAL // TERRA SOLARIS 1099</span>
-                <button class="bg-switch-btn" @onclick="SwitchBackground" title="Switch Background Atmosphere">
-                    CHANGE ATMOSPHERE ▤
+                <span class="ticker-text">RHODES ISLAND PHARMACEUTICAL TACTICAL KERNEL // LOCATION: @currentAtmosphere.Location.ToUpperInvariant() // TERRA SOLARIS 1099</span>
+                <button class="bg-switch-btn" @onclick="CycleAtmosphere" title="Cycle Command Deck Atmosphere (@currentAtmosphere.Name)">
+                    ATMOSPHERE: @currentAtmosphere.Name.ToUpperInvariant() ▤
                 </button>
             </div>
 
@@ -221,53 +270,892 @@
     </div>
 </div>
 
+<!-- ========================================================= -->
+<!-- INTERACTIVE PRTS OPERATOR ASSISTANT PICKER MODAL           -->
+<!-- ========================================================= -->
+@if (showOperatorPicker)
+{
+    <div class="op-picker-backdrop" @onclick="CloseOperatorPicker">
+        <div class="op-picker-modal blueprint-motif" @onclick:stopPropagation="true">
+            <div class="op-picker-header">
+                <div>
+                    <span class="op-picker-sub">// RHODES ISLAND PERSONNEL ASSIGNMENT</span>
+                    <h2 class="op-picker-title">SELECT ASSISTANT OPERATOR</h2>
+                </div>
+                <button type="button" class="op-picker-close-btn" @onclick="CloseOperatorPicker">✕</button>
+            </div>
+
+            <!-- Search and Filter Controls -->
+            <div class="op-picker-filter-bar">
+                <input type="text"
+                       class="op-picker-search"
+                       placeholder="Search operator name or faction..."
+                       @bind="pickerSearch"
+                       @bind:event="oninput" />
+
+                <select class="op-picker-select" @bind="pickerClassFilter">
+                    <option value="">All Classes</option>
+                    <option value="PIONEER">Vanguard</option>
+                    <option value="WARRIOR">Guard</option>
+                    <option value="TANK">Defender</option>
+                    <option value="SNIPER">Sniper</option>
+                    <option value="CASTER">Caster</option>
+                    <option value="MEDIC">Medic</option>
+                    <option value="SUPPORT">Supporter</option>
+                    <option value="SPECIAL">Specialist</option>
+                </select>
+
+                <select class="op-picker-select" @bind="pickerRarityFilter">
+                    <option value="">All Rarities</option>
+                    <option value="TIER_6">6★ Amber</option>
+                    <option value="TIER_5">5★ Gold</option>
+                    <option value="TIER_4">4★ Purple</option>
+                    <option value="TIER_3">3★ Blue</option>
+                </select>
+            </div>
+
+            <!-- Operator Grid -->
+            <div class="op-picker-grid">
+                @foreach (var op in FilteredPickerOperators)
+                {
+                    var isCurrent = currentAssistantOp?.Id == op.Id;
+                    var rarityNum = GetRarityNumber(op.Rarity);
+                    <div class="op-picker-card @(isCurrent ? "current" : "") star-@rarityNum" @onclick="() => SetAssistantOperator(op)">
+                        <div class="op-picker-thumb-wrap">
+                            <img src="@($"https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/charportraits/{op.Id?.ToLowerInvariant()}_1.png")"
+                                 onerror="@($"this.onerror=null;this.src='https://raw.githubusercontent.com/Aceship/Arknight-Images/main/characters/{op.Id?.ToLowerInvariant()}.png';")"
+                                 alt="@op.Name"
+                                 class="op-picker-thumb"
+                                 loading="lazy" />
+                        </div>
+                        <div class="op-picker-info">
+                            <div class="op-picker-name">@op.Name</div>
+                            <div class="op-picker-meta">
+                                <span class="op-picker-rarity">@rarityNum★</span>
+                                <span class="op-picker-class">@FormatProfession(op.Profession)</span>
+                            </div>
+                        </div>
+                        @if (isCurrent)
+                        {
+                            <span class="op-picker-active-badge">ACTIVE</span>
+                        }
+                    </div>
+                }
+            </div>
+
+            <div class="op-picker-footer">
+                <span class="op-picker-count">SHOWING @FilteredPickerOperators.Count() DEPLOYABLE OPERATORS</span>
+                <button type="button" class="op-picker-dismiss-btn" @onclick="CloseOperatorPicker">DONE</button>
+            </div>
+
+            <div class="bp-corner top-left">+</div>
+            <div class="bp-corner top-right">+</div>
+            <div class="bp-corner bottom-left">+</div>
+            <div class="bp-corner bottom-right">+</div>
+        </div>
+    </div>
+}
+
+<style>
+    /* PRTS Operations Deck Audio Player */
+    .home-audio-player-deck {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 16px;
+        background: rgba(9, 14, 21, 0.92);
+        border: 1px solid rgba(56, 189, 248, 0.3);
+        margin-top: 10px;
+        margin-bottom: 8px;
+        box-shadow: 0 4px 18px rgba(0, 0, 0, 0.6);
+        gap: 16px;
+        border-radius: 0px !important;
+    }
+
+    .audio-deck-left {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        min-width: 0;
+        flex: 1;
+    }
+
+    /* Animated PRTS Equalizer Bars */
+    .audio-eq-bars {
+        display: flex;
+        align-items: flex-end;
+        gap: 3px;
+        height: 22px;
+        width: 20px;
+        flex-shrink: 0;
+    }
+
+    .audio-eq-bars span {
+        display: block;
+        width: 3px;
+        height: 4px;
+        background: #0284c7;
+        transition: height 0.2s ease;
+    }
+
+    .audio-eq-bars.playing span:nth-child(1) {
+        animation: eqPulse 0.9s infinite ease-in-out alternate;
+        background: #38bdf8;
+    }
+    .audio-eq-bars.playing span:nth-child(2) {
+        animation: eqPulse 0.6s infinite ease-in-out alternate 0.15s;
+        background: #38bdf8;
+    }
+    .audio-eq-bars.playing span:nth-child(3) {
+        animation: eqPulse 1.1s infinite ease-in-out alternate 0.3s;
+        background: #38bdf8;
+    }
+    .audio-eq-bars.playing span:nth-child(4) {
+        animation: eqPulse 0.75s infinite ease-in-out alternate 0.2s;
+        background: #38bdf8;
+    }
+
+    @@keyframes eqPulse {
+        0% { height: 4px; }
+        100% { height: 20px; }
+    }
+
+    .audio-track-info {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    .audio-status-line {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 10px;
+        font-family: var(--font-mono, monospace);
+        letter-spacing: 1px;
+    }
+
+    .audio-live-dot {
+        font-size: 8px;
+        color: #64748b;
+    }
+    .audio-live-dot.active {
+        color: #10b981;
+        text-shadow: 0 0 6px rgba(16, 185, 129, 0.8);
+    }
+
+    .audio-prts-tag {
+        color: #94a3b8;
+        font-weight: 700;
+    }
+
+    .audio-track-counter {
+        color: #38bdf8;
+        font-weight: 800;
+    }
+
+    .audio-title-line {
+        font-size: 13px;
+        color: #f1f5f9;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .audio-track-name {
+        color: #e2e8f0;
+        font-weight: 700;
+    }
+
+    .audio-track-desc {
+        color: #94a3b8;
+        font-size: 11.5px;
+        margin-left: 6px;
+    }
+
+    .audio-deck-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+    }
+
+    .audio-btn {
+        background: #111827;
+        border: 1px solid #334155;
+        color: #e2e8f0;
+        width: 32px;
+        height: 30px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        font-size: 12px;
+        transition: all 0.15s ease;
+        border-radius: 0px !important;
+    }
+
+    .audio-btn:hover {
+        background: #1e293b;
+        border-color: #38bdf8;
+        color: #38bdf8;
+    }
+
+    .audio-btn-play {
+        width: 36px;
+        font-weight: 800;
+        background: rgba(14, 165, 233, 0.15);
+        border-color: #38bdf8;
+        color: #38bdf8;
+    }
+
+    .audio-btn-play.playing {
+        background: #0284c7;
+        color: #ffffff;
+        border-color: #38bdf8;
+        box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
+    }
+
+    .audio-vol-container {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        background: #111827;
+        border: 1px solid #334155;
+        padding: 4px 8px;
+        height: 30px;
+        box-sizing: border-box;
+    }
+
+    .vol-icon {
+        font-size: 11px;
+    }
+
+    .audio-vol-slider {
+        width: 60px;
+        height: 4px;
+        accent-color: #38bdf8;
+        cursor: pointer;
+    }
+
+    /* Assistant dossier buttons */
+    .assistant-select-btn {
+        background: rgba(56, 189, 248, 0.12);
+        border: 1px solid #38bdf8;
+        color: #38bdf8;
+        font-family: var(--font-mono, monospace);
+        font-size: 10px;
+        font-weight: 700;
+        padding: 3px 8px;
+        cursor: pointer;
+        margin-left: auto;
+        margin-right: 6px;
+        border-radius: 0px !important;
+        transition: all 0.15s ease;
+    }
+
+    .assistant-select-btn:hover {
+        background: #38bdf8;
+        color: #030712;
+    }
+
+    /* Operator Selection Modal */
+    .op-picker-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(3, 7, 18, 0.85);
+        backdrop-filter: blur(6px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 9999;
+    }
+
+    .op-picker-modal {
+        background: #090e15;
+        border: 1px solid #38bdf8;
+        box-shadow: 0 0 35px rgba(0, 0, 0, 0.9), 0 0 15px rgba(56, 189, 248, 0.25);
+        width: 860px;
+        max-width: 95vw;
+        height: 600px;
+        max-height: 90vh;
+        display: flex;
+        flex-direction: column;
+        border-radius: 0px !important;
+    }
+
+    .op-picker-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 14px 20px;
+        border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+        background: rgba(15, 23, 42, 0.6);
+    }
+
+    .op-picker-sub {
+        font-family: var(--font-mono, monospace);
+        font-size: 10px;
+        color: #38bdf8;
+        letter-spacing: 1.5px;
+        font-weight: 700;
+    }
+
+    .op-picker-title {
+        font-size: 18px;
+        font-weight: 800;
+        color: #f8fafc;
+        margin: 2px 0 0 0;
+        letter-spacing: 1px;
+    }
+
+    .op-picker-close-btn {
+        background: transparent;
+        border: 1px solid #334155;
+        color: #94a3b8;
+        font-size: 14px;
+        width: 32px;
+        height: 32px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .op-picker-close-btn:hover {
+        border-color: #ef4444;
+        color: #ef4444;
+    }
+
+    .op-picker-filter-bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 20px;
+        background: #0c121d;
+        border-bottom: 1px solid #1e293b;
+    }
+
+    .op-picker-search {
+        flex: 1;
+        background: #111827;
+        border: 1px solid #334155;
+        color: #f1f5f9;
+        font-size: 12px;
+        padding: 8px 12px;
+        font-family: inherit;
+        border-radius: 0px !important;
+    }
+    .op-picker-search:focus {
+        outline: none;
+        border-color: #38bdf8;
+    }
+
+    .op-picker-select {
+        background: #111827;
+        border: 1px solid #334155;
+        color: #f1f5f9;
+        font-size: 12px;
+        padding: 8px 10px;
+        cursor: pointer;
+        border-radius: 0px !important;
+    }
+
+    .op-picker-grid {
+        flex: 1;
+        overflow-y: auto;
+        padding: 16px 20px;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+        gap: 12px;
+        background: #080c14;
+    }
+
+    .op-picker-card {
+        background: #111827;
+        border: 1px solid #1e293b;
+        cursor: pointer;
+        padding: 8px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        transition: all 0.15s ease;
+        position: relative;
+    }
+    .op-picker-card:hover {
+        border-color: #38bdf8;
+        transform: translateY(-2px);
+        background: #172033;
+    }
+    .op-picker-card.current {
+        border-color: #10b981;
+        background: rgba(16, 185, 129, 0.1);
+    }
+
+    .op-picker-card.star-6 {
+        border-bottom: 3px solid #f59e0b;
+    }
+    .op-picker-card.star-5 {
+        border-bottom: 3px solid #eab308;
+    }
+    .op-picker-card.star-4 {
+        border-bottom: 3px solid #a855f7;
+    }
+
+    .op-picker-thumb-wrap {
+        width: 64px;
+        height: 64px;
+        margin-bottom: 8px;
+        background: #090e17;
+        border: 1px solid #334155;
+        overflow: hidden;
+    }
+    .op-picker-thumb {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    .op-picker-info {
+        text-align: center;
+        width: 100%;
+    }
+    .op-picker-name {
+        font-size: 11px;
+        font-weight: 700;
+        color: #f1f5f9;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .op-picker-meta {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        font-size: 9.5px;
+        color: #94a3b8;
+        font-family: var(--font-mono, monospace);
+        margin-top: 2px;
+    }
+
+    .op-picker-rarity {
+        color: #f59e0b;
+        font-weight: 800;
+    }
+
+    .op-picker-active-badge {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        background: #10b981;
+        color: #030712;
+        font-size: 8px;
+        font-weight: 800;
+        padding: 1px 4px;
+        border-radius: 2px;
+    }
+
+    .op-picker-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 20px;
+        background: #090e15;
+        border-top: 1px solid #1e293b;
+    }
+
+    .op-picker-count {
+        font-family: var(--font-mono, monospace);
+        font-size: 11px;
+        color: #94a3b8;
+        font-weight: 700;
+    }
+
+    .op-picker-dismiss-btn {
+        background: #0284c7;
+        border: none;
+        color: #ffffff;
+        font-family: var(--font-mono, monospace);
+        font-size: 11px;
+        font-weight: 800;
+        padding: 6px 16px;
+        cursor: pointer;
+        border-radius: 0px !important;
+    }
+    .op-picker-dismiss-btn:hover {
+        background: #38bdf8;
+        color: #030712;
+    }
+</style>
+
 @code {
-    private record AssistantOperator(string Name, string Class, string Faction, string Quote, string ArtUrl);
+    public record AtmospherePreset(string Id, string Name, string Location, string Url);
+    public record BgmTrack(string Id, string Title, string Subtitle, string Url);
 
-    private readonly List<AssistantOperator> assistants = new()
+    private readonly List<AtmospherePreset> atmospherePresets = new()
     {
-        new("Amiya", "Caster", "Rhodes Island", "Doctor, welcome back. Even the longest night will eventually give way to dawn. Let's make today count.", "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/characters/char_002_amiya/char_002_amiya_1%2B.png"),
-        new("Kal'tsit", "Medic", "Rhodes Island", "Do not allow trivialities to cloud your judgment, Doctor. The path we tread permits no hesitation.", "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/characters/char_003_kalts/char_003_kalts_2.png"),
-        new("Texas the Omertosa", "Specialist", "Siracusa", "Contract acknowledged. Rain or blood, when the wolves howl, I will be the first blade.", "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/characters/char_1028_texas2/char_1028_texas2_2.png"),
-        new("SilverAsh", "Guard", "Kjerag", "A strategic partnership requires mutual vision, Doctor. Let us see how far our ambitions reach.", "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/characters/char_172_svrash/char_172_svrash_2.png"),
-        new("Ch'en the Holungday", "Sniper", "Lungmen", "Catch your breath, Doctor. The water guns may be recreational, but my aim never falters.", "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/characters/char_1013_chen2/char_1013_chen2_2.png"),
-        new("Mudrock", "Defender", "Kazdel", "The earth whispers beneath our boots. As long as this armor holds, no harm shall come to you, Doctor.", "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/characters/char_311_mudrok/char_311_mudrok_2.png"),
-        new("Muelsyse", "Vanguard", "Rhine Lab", "Water remembers everything, Doctor. Let me create an oasis for you amidst this relentless storm.", "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/characters/char_249_mlyse/char_249_mlyse_2.png"),
-        new("Degenbrecher", "Guard", "Kjerag", "Keep your orders concise. When I draw my blade, only the result matters.", "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/characters/char_4116_blkkg/char_4116_blkkg_2.png")
+        new("deck_bridge", "Command Bridge", "Rhodes Island Command Deck", "https://raw.githubusercontent.com/Aceship/Arknight-Images/main/avg/backgrounds/bg_bridge_1.png"),
+        new("deck_control", "PRTS Mainframe", "Central Core Room", "https://raw.githubusercontent.com/Aceship/Arknight-Images/main/avg/backgrounds/bg_control_1.png"),
+        new("deck_hangar", "Main Hangar", "Rhodes Island Landship Dock", "https://raw.githubusercontent.com/Aceship/Arknight-Images/main/avg/backgrounds/bg_rhodes_1.png"),
+        new("city_lungmen", "Lungmen Skyline", "Lungmen Special Administrative Region", "https://raw.githubusercontent.com/Aceship/Arknight-Images/main/avg/backgrounds/bg_lungmen_1.png"),
+        new("city_trimounts", "Rhine Observatory", "Columbia Scientific Complex", "https://raw.githubusercontent.com/Aceship/Arknight-Images/main/avg/backgrounds/bg_building_1.png"),
+        new("ruins_kazdel", "Ancient Sarcophagus", "Kazdel Royal Core", "https://raw.githubusercontent.com/Aceship/Arknight-Images/main/avg/backgrounds/bg_blackturb_1.png"),
+        new("sea_iberia", "Iberian Horizon", "Stultifera Navis Coastal Waters", "https://raw.githubusercontent.com/Aceship/Arknight-Images/main/avg/backgrounds/bg_sea_1.png"),
+        new("city_londinium", "Londinium Spire", "Victorian Royal Quarters", "https://raw.githubusercontent.com/Aceship/Arknight-Images/main/avg/backgrounds/bg_victoriaroom_1.png")
     };
 
-    private readonly List<string> backgroundUrls = new()
+    private readonly List<BgmTrack> bgmTracks = new()
     {
-        "https://raw.githubusercontent.com/Aceship/Arknight-Images/main/avg/backgrounds/bg_bridge_1.png",
-        "https://raw.githubusercontent.com/Aceship/Arknight-Images/main/avg/backgrounds/bg_control_1.png",
-        "https://raw.githubusercontent.com/Aceship/Arknight-Images/main/avg/backgrounds/bg_rhodes_1.png",
-        "https://raw.githubusercontent.com/Aceship/Arknight-Images/main/avg/backgrounds/bg_building_1.png",
-        "https://raw.githubusercontent.com/Aceship/Arknight-Images/main/avg/backgrounds/bg_lungmen_1.png",
-        "https://raw.githubusercontent.com/Aceship/Arknight-Images/main/avg/backgrounds/bg_blackturb_1.png"
+        new("m_avg_normal", "Ambient Routine", "Rhodes Island Routine", "https://arknights.timo.beer/game/en/audio/sound_beta_2/music/avg/m_avg_normal_loop.mp3"),
+        new("m_dia_path", "Path to Dawn", "Babel & The Awakening", "https://arknights.timo.beer/game/en/audio/sound_beta_2/music/a001/m_dia_path_loop.mp3"),
+        new("m_dia_babel", "Babel Requiem", "Queen Theresa's Sanctuary", "https://arknights.timo.beer/game/en/audio/sound_beta_2/music/beta1_180603/m_dia_babel_loop.mp3"),
+        new("m_sys_act12side", "Festive Breeze", "Dossoles Holiday Theme", "https://arknights.timo.beer/game/en/audio/sound_beta_2/music/act12side/m_sys_act12side_loop.mp3"),
+        new("m_sys_friend", "Der Tag neigt sich", "Twilight of Wolumonde", "https://arknights.timo.beer/game/en/audio/sound_beta_2/music/act11d0d0/m_sys_friend_loop.mp3"),
+        new("m_avg_plot", "Space Horizon", "Lone Trail Research Core", "https://arknights.timo.beer/game/en/audio/sound_beta_2/music/act9d0d0/m_avg_plot_loop.mp3"),
+        new("m_avg_loneliness", "Reminiscence", "Tears of Sorrow", "https://arknights.timo.beer/game/en/audio/sound_beta_2/music/static/m_avg/m_avg_loneliness_loop.mp3"),
+        new("m_avg_exciting01", "Pursuit", "Escape from Chernobog", "https://arknights.timo.beer/game/en/audio/sound_beta_2/music/static/m_avg/m_avg_exciting01_loop.mp3")
     };
 
-    private AssistantOperator currentAssistant = null!;
-    private string currentBackgroundUrl = "";
-    private int currentAssistantIdx = 0;
-    private int currentBgIdx = 0;
+    private static readonly Dictionary<string, string> CanonicalQuotes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["char_002_amiya"] = "Doctor, welcome back. Even the longest night will eventually give way to dawn. Let's make today count.",
+        ["char_003_kalts"] = "Do not allow trivialities to cloud your judgment, Doctor. The path we tread permits no hesitation.",
+        ["char_1028_texas2"] = "Contract acknowledged. Rain or blood, when the wolves howl, I will be the first blade.",
+        ["char_172_svrash"] = "A strategic partnership requires mutual vision, Doctor. Let us see how far our ambitions reach.",
+        ["char_1013_chen2"] = "Catch your breath, Doctor. The water guns may be recreational, but my aim never falters.",
+        ["char_311_mudrok"] = "The earth whispers beneath our boots. As long as this armor holds, no harm shall come to you, Doctor.",
+        ["char_249_mlyse"] = "Water remembers everything, Doctor. Let me create an oasis for you amidst this relentless storm.",
+        ["char_4116_blkkg"] = "Keep your orders concise. When I draw my blade, only the result matters.",
+        ["char_113_cqbw"] = "Oh Doctor! Still alive? Let's blow something up today, shall we?",
+        ["char_1037_wisadel"] = "The past is behind us, Doctor. Look forward, fire the cannon, and clear the path!",
+        ["char_1033_theresa"] = "Welcome back, Doctor. May peace find you in this fleeting moment.",
+        ["char_1023_ghost2"] = "The sea calls, but I choose the shore where you stand, Doctor.",
+        ["char_2023_ling"] = "A dream of wine and rivers, Doctor. Let us toast to the passing years.",
+        ["char_2024_shu"] = "May the grain grow tall and the people find rest. The earth remembers our harvest."
+    };
+
+    private List<Character> allOperators = new();
+    private Character? currentAssistantOp;
+    private string currentAssistantName = "Amiya";
+    private string currentAssistantClass = "Caster";
+    private string currentAssistantFaction = "Rhodes Island";
+    private string currentAssistantQuote = "Doctor, welcome back. Even the longest night will eventually give way to dawn. Let's make today count.";
+    private string currentAssistantArt = "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/characters/char_002_amiya/char_002_amiya_1%2B.png";
+    private int currentAssistantArtTier = 2; // Try E2 first, then E1, then Aceship
+
+    private AtmospherePreset currentAtmosphere = null!;
+    private int currentAtmosphereIdx = 0;
+
     private StoryBookmark? activeStoryTarget;
+
+    // PRTS BGM Player State
+    private int currentTrackIdx = 0;
+    private BgmTrack currentTrack => bgmTracks[currentTrackIdx];
+    private bool isPlayingBgm = false;
+    private double bgmVolume = 0.5;
+
+    // Operator Picker Modal State
+    private bool showOperatorPicker = false;
+    private string pickerSearch = "";
+    private string pickerClassFilter = "";
+    private string pickerRarityFilter = "";
 
     protected override void OnInitialized()
     {
-        // Pick a random assistant & background on initial load
-        var rand = new Random();
-        currentAssistantIdx = rand.Next(assistants.Count);
-        currentAssistant = assistants[currentAssistantIdx];
-
-        currentBgIdx = rand.Next(backgroundUrls.Count);
-        currentBackgroundUrl = backgroundUrls[currentBgIdx];
+        currentAtmosphere = atmospherePresets[0];
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
+            await LoadPersistedPreferencesAsync();
+            await LoadAllOperatorsAsync();
             await LoadStoryTargetAsync();
+            await InitializeBgmPlayerAsync();
+        }
+    }
+
+    private async Task LoadPersistedPreferencesAsync()
+    {
+        try
+        {
+            // 1. Atmosphere preset
+            var savedBgId = await JS.InvokeAsync<string>("localStorage.getItem", "a9_home_bg_id");
+            if (!string.IsNullOrEmpty(savedBgId))
+            {
+                var foundBg = atmospherePresets.FirstOrDefault(p => p.Id == savedBgId);
+                if (foundBg != null)
+                {
+                    currentAtmosphere = foundBg;
+                    currentAtmosphereIdx = atmospherePresets.IndexOf(foundBg);
+                }
+            }
+
+            // 2. Volume
+            var volStr = await JS.InvokeAsync<string>("localStorage.getItem", "a9_home_bgm_vol");
+            if (!string.IsNullOrEmpty(volStr) && double.TryParse(volStr, out var v))
+            {
+                bgmVolume = Math.Clamp(v, 0.0, 1.0);
+            }
+        }
+        catch { }
+        finally
+        {
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadAllOperatorsAsync()
+    {
+        try
+        {
+            allOperators = await CharacterService.GetAllAsync();
+            
+            // Try to load saved assistant ID
+            var savedOpId = await JS.InvokeAsync<string>("localStorage.getItem", "a9_home_assistant_id");
+            Character? targetOp = null;
+
+            if (!string.IsNullOrEmpty(savedOpId))
+            {
+                targetOp = allOperators.FirstOrDefault(o => string.Equals(o.Id, savedOpId, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (targetOp == null)
+            {
+                // Default to Amiya or first 6★
+                targetOp = allOperators.FirstOrDefault(o => o.Id == "char_002_amiya") 
+                        ?? allOperators.FirstOrDefault(o => o.Rarity == "TIER_6") 
+                        ?? allOperators.FirstOrDefault();
+            }
+
+            if (targetOp != null)
+            {
+                ApplyAssistantOperator(targetOp, persist: false);
+            }
+        }
+        catch { }
+        finally
+        {
+            StateHasChanged();
+        }
+    }
+
+    private void ApplyAssistantOperator(Character op, bool persist = true)
+    {
+        currentAssistantOp = op;
+        currentAssistantName = op.Name ?? "Operator";
+        currentAssistantClass = FormatProfession(op.Profession);
+        currentAssistantFaction = string.IsNullOrEmpty(op.NationId) ? "Rhodes Island" : FormatNation(op.NationId);
+
+        if (CanonicalQuotes.TryGetValue(op.Id ?? "", out var quote))
+        {
+            currentAssistantQuote = quote;
+        }
+        else
+        {
+            currentAssistantQuote = $"Tactical Command Deck standing by. Ready for operational directives, Doctor.";
+        }
+
+        currentAssistantArtTier = 2;
+        currentAssistantArt = GetOperatorArtUrl(op.Id, 2);
+
+        if (persist && !string.IsNullOrEmpty(op.Id))
+        {
+            _ = JS.InvokeVoidAsync("localStorage.setItem", "a9_home_assistant_id", op.Id);
+        }
+    }
+
+    private string GetOperatorArtUrl(string? id, int tier)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return "";
+        string cleanId = id.ToLowerInvariant();
+        return tier switch
+        {
+            2 => $"https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/characters/{cleanId}/{cleanId}_2.png",
+            1 => $"https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/characters/{cleanId}/{cleanId}_1.png",
+            _ => $"https://raw.githubusercontent.com/Aceship/Arknight-Images/main/characters/{cleanId}.png"
+        };
+    }
+
+    private void OnAssistantArtError()
+    {
+        if (currentAssistantArtTier == 2)
+        {
+            currentAssistantArtTier = 1;
+            currentAssistantArt = GetOperatorArtUrl(currentAssistantOp?.Id, 1);
+        }
+        else if (currentAssistantArtTier == 1)
+        {
+            currentAssistantArtTier = 0;
+            currentAssistantArt = GetOperatorArtUrl(currentAssistantOp?.Id, 0);
+        }
+        else
+        {
+            currentAssistantArt = "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/characters/char_002_amiya/char_002_amiya_1%2B.png";
+        }
+    }
+
+    private void ShuffleAssistant()
+    {
+        if (allOperators.Count == 0) return;
+        var highRarity = allOperators.Where(o => o.Rarity == "TIER_6" || o.Rarity == "TIER_5").ToList();
+        var pool = highRarity.Count > 0 ? highRarity : allOperators;
+        var rand = new Random();
+        var picked = pool[rand.Next(pool.Count)];
+        ApplyAssistantOperator(picked, persist: true);
+    }
+
+    private void OpenOperatorPicker()
+    {
+        showOperatorPicker = true;
+    }
+
+    private void CloseOperatorPicker()
+    {
+        showOperatorPicker = false;
+    }
+
+    private void SetAssistantOperator(Character op)
+    {
+        ApplyAssistantOperator(op, persist: true);
+        showOperatorPicker = false;
+    }
+
+    private IEnumerable<Character> FilteredPickerOperators
+    {
+        get
+        {
+            var query = allOperators.AsEnumerable();
+
+            if (!string.IsNullOrWhiteSpace(pickerSearch))
+            {
+                var q = pickerSearch.Trim();
+                query = query.Where(o => 
+                    (o.Name != null && o.Name.Contains(q, StringComparison.OrdinalIgnoreCase)) ||
+                    (o.NationId != null && o.NationId.Contains(q, StringComparison.OrdinalIgnoreCase)));
+            }
+
+            if (!string.IsNullOrEmpty(pickerClassFilter))
+            {
+                query = query.Where(o => string.Equals(o.Profession, pickerClassFilter, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (!string.IsNullOrEmpty(pickerRarityFilter))
+            {
+                query = query.Where(o => string.Equals(o.Rarity, pickerRarityFilter, StringComparison.OrdinalIgnoreCase));
+            }
+
+            return query.OrderByDescending(o => GetRarityNumber(o.Rarity)).ThenBy(o => o.Name);
+        }
+    }
+
+    private void CycleAtmosphere()
+    {
+        currentAtmosphereIdx = (currentAtmosphereIdx + 1) % atmospherePresets.Count;
+        currentAtmosphere = atmospherePresets[currentAtmosphereIdx];
+        _ = JS.InvokeVoidAsync("localStorage.setItem", "a9_home_bg_id", currentAtmosphere.Id);
+    }
+
+    private async Task InitializeBgmPlayerAsync()
+    {
+        try
+        {
+            // Check if autoplay is enabled in Settings
+            var autoPlayVal = await JS.InvokeAsync<string>("localStorage.getItem", "a9_setting_autoplay_bgm");
+            bool autoPlay = autoPlayVal == "true";
+
+            await JS.InvokeVoidAsync("eval", $@"
+                (function() {{
+                    var player = document.getElementById('prts-home-bgm-audio');
+                    if (player) {{
+                        player.src = '{currentTrack.Url}';
+                        player.volume = {bgmVolume};
+                        {(autoPlay ? "player.play().catch(function(){});" : "")}
+                    }}
+                }})();
+            ");
+
+            if (autoPlay)
+            {
+                isPlayingBgm = true;
+                StateHasChanged();
+            }
+        }
+        catch { }
+    }
+
+    private async Task TogglePlayBgm()
+    {
+        try
+        {
+            if (isPlayingBgm)
+            {
+                await JS.InvokeVoidAsync("eval", @"
+                    var player = document.getElementById('prts-home-bgm-audio');
+                    if (player) { player.pause(); }
+                ");
+                isPlayingBgm = false;
+            }
+            else
+            {
+                await JS.InvokeVoidAsync("eval", $@"
+                    var player = document.getElementById('prts-home-bgm-audio');
+                    if (player) {{
+                        if (!player.src || player.src !== '{currentTrack.Url}') {{
+                            player.src = '{currentTrack.Url}';
+                        }}
+                        player.volume = {bgmVolume};
+                        player.play().catch(function(){{}});
+                    }}
+                ");
+                isPlayingBgm = true;
+            }
+        }
+        catch { }
+    }
+
+    private async Task NextTrack()
+    {
+        currentTrackIdx = (currentTrackIdx + 1) % bgmTracks.Count;
+        await SwitchBgmTrackAsync();
+    }
+
+    private async Task PrevTrack()
+    {
+        currentTrackIdx = (currentTrackIdx - 1 + bgmTracks.Count) % bgmTracks.Count;
+        await SwitchBgmTrackAsync();
+    }
+
+    private async Task SwitchBgmTrackAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("eval", $@"
+                var player = document.getElementById('prts-home-bgm-audio');
+                if (player) {{
+                    player.src = '{currentTrack.Url}';
+                    player.volume = {bgmVolume};
+                    {(isPlayingBgm ? "player.play().catch(function(){});" : "")}
+                }}
+            ");
+        }
+        catch { }
+    }
+
+    private async Task OnVolumeSliderChanged(ChangeEventArgs e)
+    {
+        if (e.Value != null && double.TryParse(e.Value.ToString(), out var v))
+        {
+            bgmVolume = Math.Clamp(v, 0.0, 1.0);
+            try
+            {
+                await JS.InvokeVoidAsync("eval", $@"
+                    var player = document.getElementById('prts-home-bgm-audio');
+                    if (player) {{ player.volume = {bgmVolume}; }}
+                ");
+                await JS.InvokeVoidAsync("localStorage.setItem", "a9_home_bgm_vol", bgmVolume.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+            catch { }
         }
     }
 
@@ -276,15 +1164,12 @@
         try
         {
             var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-
-            // 1. Try active reading session first
             var activeJson = await JS.InvokeAsync<string>("localStorage.getItem", "a9_current_reading");
             if (!string.IsNullOrEmpty(activeJson))
             {
                 activeStoryTarget = JsonSerializer.Deserialize<StoryBookmark>(activeJson, options);
             }
 
-            // 2. Fallback to latest saved bookmark
             if (activeStoryTarget == null)
             {
                 var bmJson = await JS.InvokeAsync<string>("localStorage.getItem", "a9_story_bookmarks");
@@ -302,29 +1187,58 @@
         }
     }
 
-    private void ShuffleAssistant()
+    private int GetRarityNumber(string? r) => r switch
     {
-        currentAssistantIdx = (currentAssistantIdx + 1) % assistants.Count;
-        currentAssistant = assistants[currentAssistantIdx];
-    }
+        "TIER_6" => 6,
+        "TIER_5" => 5,
+        "TIER_4" => 4,
+        "TIER_3" => 3,
+        "TIER_2" => 2,
+        "TIER_1" => 1,
+        _ => 5
+    };
 
-    private void SwitchBackground()
+    private static string FormatProfession(string? p) => p switch
     {
-        currentBgIdx = (currentBgIdx + 1) % backgroundUrls.Count;
-        currentBackgroundUrl = backgroundUrls[currentBgIdx];
-    }
+        "PIONEER" => "Vanguard",
+        "WARRIOR" => "Guard",
+        "TANK" => "Defender",
+        "SNIPER" => "Sniper",
+        "CASTER" => "Caster",
+        "MEDIC" => "Medic",
+        "SUPPORT" => "Supporter",
+        "SPECIAL" => "Specialist",
+        _ => p ?? "Operator"
+    };
 
-    private void OnAssistantArtError()
+    private static string FormatNation(string? n) => n switch
     {
-        // Fallback to Amiya E0 art if custom high-res art fails
-        currentAssistant = currentAssistant with
-        {
-            ArtUrl = "https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/characters/char_002_amiya/char_002_amiya_1.png"
-        };
-    }
+        "rhodes" => "Rhodes Island",
+        "lungmen" => "Lungmen",
+        "yan" => "Great Yan",
+        "kjerag" => "Kjerag",
+        "victoria" => "Victoria",
+        "columbia" => "Columbia",
+        "laterano" => "Laterano",
+        "leithanien" => "Leithanien",
+        "kazimierz" => "Kazimierz",
+        "ursus" => "Ursus",
+        "sargon" => "Sargon",
+        "siracusa" => "Siracusa",
+        "iberia" => "Iberia",
+        "higashi" => "Higashi",
+        "minos" => "Minos",
+        "rim" => "Rim Billiton",
+        _ => n ?? "Independent"
+    };
 
     private void NavigateTo(string path)
     {
+        // Stop home audio when navigating away to other pages
+        _ = JS.InvokeVoidAsync("eval", @"
+            var player = document.getElementById('prts-home-bgm-audio');
+            if (player) { player.pause(); }
+        ");
         Navigation.NavigateTo(path);
     }
 }

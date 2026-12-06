@@ -1,0 +1,2788 @@
+@page "/operators/{Id}/bio"
+@using Core.Models.Entities
+@using Core.Services
+@inject NavigationManager Nav
+@inject CharacterService CharService
+@inject ImageService ImageService
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<div class="bio-container">
+    <!-- Nút quay lại trang Operator Detail -->
+    <div class="bio-topbar">
+        <button class="btn-bio-back" @onclick="GoBack">◀ BACK TO PROFILE</button>
+        <span class="bio-terminal-code">// PRTS PROTOCOL // CLASSIFIED PERSONNEL DOSSIER</span>
+    </div>
+
+    @if (isLoading)
+    {
+        <!-- MÀN HÌNH CHỜ GIẢI MÃ DOSSIER SCI-FI PRTS -->
+        <div class="bio-loading-container">
+            <div class="bio-loading-spinner"></div>
+            <div class="bio-loading-tag">// PRTS TERMINAL // DECRYPTING CLASSIFIED DOSSIER ARCHIVES...</div>
+            <div class="bio-loading-sub">OPERATOR ID: @Id</div>
+        </div>
+    }
+    else
+    {
+        <!-- SÂN KHẤU 2 CỘT CHÍNH: LUÔN HIỂN THỊ DÙ CÓ HAY KHÔNG CÓ HANDBOOK -->
+        <div class="bio-stage-layout">
+            <!-- CỘT TRÁI: VISUAL & BỘ CHỌN SKIN & CHIBI -->
+            <div class="bio-art-stage">
+                <div class="art-frame">
+                    @if (!string.IsNullOrEmpty(currentSkinUrl))
+                    {
+                        <img class="operator-splash-art"
+                             src="@currentSkinUrl"
+                             alt="@(handbook?.CodeName ?? name ?? Id) Splash Art" />
+
+                        <button class="chibi-trigger-btn"
+                                title="Inspect Live Chibi Spine 2D"
+                                @onclick="OpenChibiModal">
+                            <span>🎮 CHIBI LIVE</span>
+                        </button>
+
+                        <button class="zoom-trigger-btn"
+                                title="View Full Resolution"
+                                @onclick="() => isLightboxOpen = true">
+                            <span>⛶ FULL VIEW</span>
+                        </button>
+                    }
+                    else
+                    {
+                        <div class="art-loading-placeholder">
+                            <span class="spinner-small"></span>
+                            <span>Loading Visual Assets...</span>
+                        </div>
+                    }
+                </div>
+
+                <!-- Bộ nút chuyển đổi Skin / Elite Art -->
+                <div class="skin-selector-bar">
+                    @if (operatorSkins != null && operatorSkins.Count > 0)
+                    {
+                        @foreach (var skin in operatorSkins)
+                        {
+                            <button class="skin-btn @(selectedSkin?.SkinId == skin.SkinId ? "active" : "")"
+                                    @onclick="() => SelectSkinAsync(skin)"
+                                    title="@skin.DisplayName (@skin.DrawerName)">
+                                @skin.DisplayName.ToUpperInvariant()
+                            </button>
+                        }
+                    }
+                    else
+                    {
+                        <button class="skin-btn @(currentElite == 0 ? "active" : "")"
+                                @onclick="() => SwitchSkin(0)">
+                            DEFAULT
+                        </button>
+                        <button class="skin-btn @(currentElite == 2 ? "active" : "")"
+                                @onclick="() => SwitchSkin(2)">
+                            ELITE 2
+                        </button>
+                    }
+                </div>
+
+                @if (selectedSkin?.DisplaySkin != null && (!string.IsNullOrEmpty(selectedSkin.DisplaySkin.Content) || !string.IsNullOrEmpty(selectedSkin.DisplaySkin.Dialog)))
+                {
+                    <div class="skin-lore-card">
+                        <div class="skin-lore-header">
+                            @if (!string.IsNullOrEmpty(selectedSkin.DisplaySkin.SkinGroupName))
+                            {
+                                <span class="lore-brand">@selectedSkin.DisplaySkin.SkinGroupName</span>
+                            }
+                        </div>
+
+                        @if (!string.IsNullOrEmpty(selectedSkin.DisplaySkin.Content))
+                        {
+                            <div class="skin-lore-desc">
+                                @((MarkupString)selectedSkin.DisplaySkin.Content.Replace("<color name=#ffffff>", "").Replace("</color>", ""))
+                            </div>
+                        }
+
+                        @if (!string.IsNullOrEmpty(selectedSkin.DisplaySkin.Dialog))
+                        {
+                            <div class="skin-lore-quote">
+                                <span class="quote-mark">“</span>
+                                <span>@selectedSkin.DisplaySkin.Dialog</span>
+                                <span class="quote-mark">”</span>
+                            </div>
+                        }
+
+                        @if (!string.IsNullOrEmpty(selectedSkin.DisplaySkin.ObtainApproach))
+                        {
+                            <div class="skin-lore-footer">
+                                <span class="obtain-label">OBTAIN:</span>
+                                <span class="obtain-val">@selectedSkin.DisplaySkin.ObtainApproach</span>
+                            </div>
+                        }
+                    </div>
+                }
+
+                @if (selectedSkin != null && !string.IsNullOrEmpty(selectedSkin.DrawerName) && selectedSkin.DrawerName != "Unknown")
+                {
+                    <div class="skin-artist-badge">
+                        <span class="badge-label">ILLUST:</span>
+                        <span class="badge-val">@selectedSkin.DrawerName</span>
+                    </div>
+                }
+            </div>
+
+            <!-- CỘT PHẢI: DOSSIER HỒ SƠ TỐI MẬT HOẶC MÀN RESTRICTED CHO OPERATOR KHÔNG CÓ BIO -->
+            <div class="bio-dossier-stage">
+                @if (handbook != null)
+                {
+                    <!-- TẦNG 1: HEADER -->
+                    <div class="dossier-header">
+                        <div class="dossier-id-block">
+                            <span class="dossier-label">// CLASSIFIED PERSONNEL FILE</span>
+                            <h1 class="dossier-codename">@(string.IsNullOrEmpty(name) ? Id.ToUpper() : name.ToUpper())</h1>
+                            <div class="dossier-meta">
+                                <span>ID: @handbook.CharId</span>
+                                @if (!string.IsNullOrEmpty(handbook.DrawName))
+                                {
+                                    <span class="meta-sep">/</span>
+                                    <span>ART: @handbook.DrawName</span>
+                                }
+                                @if (!string.IsNullOrEmpty(handbook.VoiceActor))
+                                {
+                                    <span class="meta-sep">/</span>
+                                    <span>CV: @handbook.VoiceActor</span>
+                                }
+                            </div>
+                        </div>
+
+                        <!-- Mini Tech Security Tag -->
+                        <div class="classified-stamp">
+                            <span class="stamp-status-dot"></span>
+                            <span class="stamp-title">TOP SECRET</span>
+                            <span class="stamp-sep">|</span>
+                            <span class="stamp-code">SEC-LVL 04</span>
+                        </div>
+                    </div>
+
+                    <!-- TẦNG 2: DẢI NÚT TAB CƠ HỌC -->
+                    <div class="dossier-tab-strip">
+                        <button class="dossier-tab-btn @(activeTab == "basic" ? "active" : "")"
+                                @onclick='() => activeTab = "basic"'>
+                            <span class="tab-idx">01</span> BASIC INFO
+                        </button>
+                        <button class="dossier-tab-btn @(activeTab == "physical" ? "active" : "")"
+                                @onclick='() => activeTab = "physical"'>
+                            <span class="tab-idx">02</span> PHYSICAL EXAM
+                        </button>
+                        <button class="dossier-tab-btn @(activeTab == "clinical" ? "active" : "")"
+                                @onclick='() => activeTab = "clinical"'>
+                            <span class="tab-idx">03</span> CLINICAL
+                        </button>
+                        <button class="dossier-tab-btn @(activeTab == "archives" ? "active" : "")"
+                                @onclick='() => activeTab = "archives"'>
+                            <span class="tab-idx">04</span> ARCHIVES (@handbook.ArchiveFiles.Count)
+                        </button>
+                        <button class="dossier-tab-btn @(activeTab == "voice" ? "active" : "")"
+                                @onclick='() => activeTab = "voice"'>
+                            <span class="tab-idx">05</span> VOICE ARCHIVES (@operatorVoiceLines.Count)
+                        </button>
+                    </div>
+
+                    <!-- TẦNG 3: KHUNG NỘI DUNG CUỘN CHÍNH -->
+                    <div class="dossier-content-card">
+                        @if (activeTab == "basic")
+                        {
+                            <div class="tab-pane-content">
+                                <div class="tab-header-title">
+                                    <span class="section-tag">// SEC-01</span>
+                                    <h3>BASIC INFORMATION</h3>
+                                </div>
+
+                                <div class="basic-info-grid">
+                                    <div class="info-row">
+                                        <span class="info-label">CODE NAME</span>
+                                        <span class="info-value highlight">@handbook.CodeName</span>
+                                    </div>
+                                    <div class="info-row">
+                                        <span class="info-label">GENDER</span>
+                                        <span class="info-value">@(handbook.BasicInfo?.Gender ?? "Unknown")</span>
+                                    </div>
+                                    <div class="info-row">
+                                        <span class="info-label">COMBAT EXPERIENCE</span>
+                                        <span class="info-value">@(handbook.BasicInfo?.CombatExperience ?? "Unknown")</span>
+                                    </div>
+                                    <div class="info-row">
+                                        <span class="info-label">PLACE OF BIRTH</span>
+                                        <span class="info-value">@(handbook.BasicInfo?.PlaceOfBirth ?? "Unknown")</span>
+                                    </div>
+                                    <div class="info-row">
+                                        <span class="info-label">DATE OF BIRTH</span>
+                                        <span class="info-value">@(handbook.BasicInfo?.DateOfBirth ?? "Unknown")</span>
+                                    </div>
+                                    <div class="info-row">
+                                        <span class="info-label">RACE</span>
+                                        <span class="info-value">@(handbook.BasicInfo?.Race ?? "Unknown")</span>
+                                    </div>
+                                    <div class="info-row">
+                                        <span class="info-label">HEIGHT</span>
+                                        <span class="info-value">@(handbook.BasicInfo?.Height ?? "Unknown")</span>
+                                    </div>
+                                    <div class="info-row">
+                                        <span class="info-label">INFECTION STATUS</span>
+                                        <span class="info-value infection-tag">@(handbook.BasicInfo?.InfectionStatusSummary ?? "Undisclosed")</span>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                        else if (activeTab == "physical")
+                        {
+                            <div class="tab-pane-content">
+                                <div class="tab-header-title">
+                                    <span class="section-tag">// SEC-02</span>
+                                    <h3>PHYSICAL EXAM</h3>
+                                </div>
+
+                                <div class="exam-grid">
+                                    <div class="exam-cell">
+                                        <span class="exam-label">PHYSICAL STRENGTH</span>
+                                        <span class="exam-grade @GetGradeBadgeClass(handbook.PhysicalExam?.PhysicalStrength ?? "Standard")">
+                                            @(handbook.PhysicalExam?.PhysicalStrength ?? "Standard")
+                                        </span>
+                                    </div>
+                                    <div class="exam-cell">
+                                        <span class="exam-label">MOBILITY</span>
+                                        <span class="exam-grade @GetGradeBadgeClass(handbook.PhysicalExam?.Mobility ?? "Standard")">
+                                            @(handbook.PhysicalExam?.Mobility ?? "Standard")
+                                        </span>
+                                    </div>
+                                    <div class="exam-cell">
+                                        <span class="exam-label">PHYSIOLOGICAL ENDURANCE</span>
+                                        <span class="exam-grade @GetGradeBadgeClass(handbook.PhysicalExam?.PhysicalResilience ?? "Standard")">
+                                            @(handbook.PhysicalExam?.PhysicalResilience ?? "Standard")
+                                        </span>
+                                    </div>
+                                    <div class="exam-cell">
+                                        <span class="exam-label">TACTICAL PLANNING</span>
+                                        <span class="exam-grade @GetGradeBadgeClass(handbook.PhysicalExam?.TacticalAcumen ?? "Standard")">
+                                            @(handbook.PhysicalExam?.TacticalAcumen ?? "Standard")
+                                        </span>
+                                    </div>
+                                    <div class="exam-cell">
+                                        <span class="exam-label">COMBAT SKILL</span>
+                                        <span class="exam-grade @GetGradeBadgeClass(handbook.PhysicalExam?.CombatSkill ?? "Standard")">
+                                            @(handbook.PhysicalExam?.CombatSkill ?? "Standard")
+                                        </span>
+                                    </div>
+                                    <div class="exam-cell">
+                                        <span class="exam-label">ORIGINIUM ARTS ADAPTABILITY</span>
+                                        <span class="exam-grade @GetGradeBadgeClass(handbook.PhysicalExam?.OriginiumArtsAssimilation ?? "Standard")">
+                                            @(handbook.PhysicalExam?.OriginiumArtsAssimilation ?? "Standard")
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                        else if (activeTab == "clinical")
+                        {
+                            <div class="tab-pane-content">
+                                <div class="tab-header-title">
+                                    <span class="section-tag">// SEC-03</span>
+                                    <h3>CLINICAL ANALYSIS</h3>
+                                </div>
+
+                                <div class="clinical-box">
+                                    <div class="clinical-badge-row">
+                                        <span class="oripathy-alert">ORIPATHY SURVEILLANCE REPORT</span>
+                                    </div>
+                                    <div class="clinical-text">
+                                        @((MarkupString)(handbook.ClinicalAnalysis?.Replace("\n", "<br/>") ?? "No clinical analysis recorded."))
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                        else if (activeTab == "archives")
+                        {
+                            <div class="tab-pane-content">
+                                <div class="tab-header-title">
+                                    <span class="section-tag">// SEC-04</span>
+                                    <h3>ARCHIVE DOSSIER FILES</h3>
+                                </div>
+
+                                <div class="archives-list">
+                                    @foreach (var archive in handbook.ArchiveFiles)
+                                    {
+                                        <div class="archive-card">
+                                            <div class="archive-header">
+                                                <span class="archive-title">@archive.Title.ToUpper()</span>
+                                                <span class="archive-trust">@archive.UnlockCondition</span>
+                                            </div>
+                                            <div class="archive-body">
+                                                @((MarkupString)archive.Content.Replace("\n", "<br/>"))
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                        else if (activeTab == "voice")
+                        {
+                            <div class="tab-pane-content voice-pane">
+                                <div class="tab-header-title voice-header-bar">
+                                    <div class="voice-header-meta">
+                                        <span class="section-tag">// SEC-05 // SOUND ARCHIVES</span>
+                                        <h3>OPERATOR AUDIO DOSSIER</h3>
+                                        <span class="voice-actor-tag">CV: @(handbook?.VoiceActor ?? "CLASSIFIED")</span>
+                                    </div>
+
+                                    @if (voiceDialects.Count > 1)
+                                    {
+                                        <div class="dialect-selector-group">
+                                            <span class="dialect-label">DIALECT:</span>
+                                            @foreach (var dialect in voiceDialects)
+                                            {
+                                                var isSelected = selectedVoiceDialect == dialect;
+                                                var label = dialect.Contains("_ITA") ? "ITALIAN"
+                                                          : dialect.Contains("_GER") ? "GERMAN"
+                                                          : dialect.Contains("_RUS") ? "RUSSIAN"
+                                                          : "STANDARD";
+                                                <button class="dialect-btn @(isSelected ? "active" : "")"
+                                                        @onclick="() => selectedVoiceDialect = dialect">
+                                                    @label
+                                                </button>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+
+                                <div class="prts-player-console">
+                                    <div class="console-display-screen">
+                                        <div class="screen-scanlines"></div>
+                                        <div class="screen-header">
+                                            <div class="screen-indicator @(isVoicePlaying ? "playing" : "")">
+                                                <span class="pulse-dot"></span>
+                                                <span class="stream-status">@(isVoicePlaying ? "STREAMING AUDIO // 44.1kHz" : "PRTS AUDIO DECK // STANDBY")</span>
+                                            </div>
+                                            <div class="screen-track-id">
+                                                TRACK: @(currentlyPlayingVoice?.VoiceId ?? "--") // @(currentlyPlayingVoice?.VoiceTitle ?? "SELECT TRACK")
+                                            </div>
+                                        </div>
+
+                                        <div class="screen-subtitle-box">
+                                            @if (currentlyPlayingVoice != null)
+                                            {
+                                                <p class="subtitle-text">“@currentlyPlayingVoice.VoiceText”</p>
+                                            }
+                                            else
+                                            {
+                                                <p class="subtitle-placeholder">// SELECT AN OPERATOR VOICE LOG TO COMMENCE AUDIO STREAM //</p>
+                                            }
+                                        </div>
+
+                                        <div class="console-timeline-bar">
+                                            <div class="timeline-controls">
+                                                <button class="player-btn-main @(isVoicePlaying ? "btn-pause" : "btn-play")" 
+                                                        @onclick="ToggleVoicePlayPauseAsync"
+                                                        title="@(isVoicePlaying ? "Pause" : "Play")">
+                                                    @if (isVoicePlaying)
+                                                    {
+                                                        <span class="btn-icon">⏸</span> <span>PAUSE</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="btn-icon">▶</span> <span>PLAY</span>
+                                                    }
+                                                </button>
+
+                                                <button class="player-btn-stop" @onclick="StopVoiceAsync" title="Stop">
+                                                    <span>⏹ STOP</span>
+                                                </button>
+
+                                                <div class="prts-equalizer @(isVoicePlaying ? "animating" : "")">
+                                                    <span class="eq-bar bar-1"></span>
+                                                    <span class="eq-bar bar-2"></span>
+                                                    <span class="eq-bar bar-3"></span>
+                                                    <span class="eq-bar bar-4"></span>
+                                                    <span class="eq-bar bar-5"></span>
+                                                    <span class="eq-bar bar-6"></span>
+                                                    <span class="eq-bar bar-7"></span>
+                                                </div>
+                                            </div>
+
+                                            <div class="timeline-slider-wrap">
+                                                <span class="time-readout">@FormatTime(currentVoiceTime)</span>
+                                                <input type="range" 
+                                                       min="0" 
+                                                       max="@(currentVoiceDuration > 0 ? currentVoiceDuration : 1)" 
+                                                       step="0.1" 
+                                                       value="@currentVoiceTime" 
+                                                       @oninput="SeekVoiceAsync"
+                                                       class="prts-seek-range" />
+                                                <span class="time-readout">@FormatTime(currentVoiceDuration)</span>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="voice-category-nav">
+                                        @foreach (var cat in new[] { "ALL", "DAILY", "PROMOTION", "COMBAT", "FACILITY" })
+                                        {
+                                            <button class="voice-cat-pill @(activeVoiceCategory == cat ? "active" : "")"
+                                                    @onclick="() => activeVoiceCategory = cat">
+                                                @cat
+                                            </button>
+                                        }
+                                    </div>
+
+                                    <div class="voice-lines-matrix">
+                                        @foreach (var line in GetFilteredVoiceLines())
+                                        {
+                                            var isSelected = currentlyPlayingVoice?.CharWordId == line.CharWordId;
+                                            var isLinePlaying = isSelected && isVoicePlaying;
+
+                                            <div class="voice-line-item @(isSelected ? "selected" : "") @(isLinePlaying ? "playing" : "")"
+                                                 @onclick="() => PlayVoiceLineAsync(line)">
+                                                <div class="voice-play-trigger">
+                                                    @if (isLinePlaying)
+                                                    {
+                                                        <span class="play-indicator-live">🔊</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="play-indicator-idle">▶</span>
+                                                    }
+                                                </div>
+
+                                                <div class="voice-meta-col">
+                                                    <div class="voice-top-row">
+                                                        <span class="voice-id-tag">@line.VoiceId</span>
+                                                        <span class="voice-title-label">@line.VoiceTitle</span>
+                                                        <span class="voice-category-badge">@line.Category</span>
+                                                    </div>
+                                                    <div class="voice-snippet">
+                                                        @line.VoiceText
+                                                    </div>
+                                                </div>
+
+                                                <div class="voice-action-col">
+                                                    <span class="voice-track-status">@(isLinePlaying ? "PLAYING" : "READY")</span>
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <!-- MÀN HÌNH RESTRICTED CHO NHÂN VẬT KHÔNG CÓ BIO (IS OPERATORS...) -->
+                    <div class="dossier-restricted-card">
+                        <div class="restricted-header">
+                            <div class="restricted-title-block">
+                                <span class="restricted-tag">// PRTS INTELLIGENCE BLACKOUT</span>
+                                <h2 class="restricted-code">RESTRICTED DOSSIER // SEC-LVL 05</h2>
+                                <span class="restricted-sub">IDENTIFIER: @Id.ToUpper()</span>
+                            </div>
+                            <div class="redacted-stamp">ACCESS DENIED</div>
+                        </div>
+
+                        <div class="restricted-body">
+                            <div class="restricted-alert-box">
+                                <span class="alert-icon">⚠</span>
+                                <div class="alert-text">
+                                    <strong>PERSONNEL HANDBOOK FILE NOT ACCESSIBLE</strong>
+                                    <p>No civilian personnel handbook or Rhodes Island clinical history exists for this operative in standard PRTS public clearance. This unit operates under Classified Tactical Protocol (Special Operations / Integrated Strategies).</p>
+                                </div>
+                            </div>
+
+                            <div class="redacted-intel-section">
+                                <div class="intel-line">
+                                    <span class="intel-label">CLEARANCE PROTOCOL:</span>
+                                    <span class="intel-val warning">OMEGA-BLACK // SPECIAL TACTICAL CONTINGENCY</span>
+                                </div>
+                                <div class="intel-line">
+                                    <span class="intel-label">AFFILIATION:</span>
+                                    <span class="intel-val">RHODES ISLAND ELITE COVERT CADRE</span>
+                                </div>
+                                <div class="intel-line">
+                                    <span class="intel-label">PHYSICAL STATUS:</span>
+                                    <span class="redacted-block">████████████████████</span>
+                                </div>
+                                <div class="intel-line">
+                                    <span class="intel-label">CLINICAL RECORDS:</span>
+                                    <span class="redacted-block">████████████████████████████████</span>
+                                </div>
+                                <div class="intel-line">
+                                    <span class="intel-label">INCIDENT LOGS:</span>
+                                    <span class="redacted-block">████████████████████████████████████████</span>
+                                </div>
+                            </div>
+
+                            <div class="restricted-footer-note">
+                                <p>// Combat deployment parameters and skill matrices remain fully operational.</p>
+                                <button class="btn-goto-combat" @onclick="GoBack">
+                                    <span>⚔ VIEW COMBAT SPECS & SKILLS</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+
+    <!-- LIGHTBOX MODAL CHO FULL RES SPLASH ART -->
+    @if (isLightboxOpen && !string.IsNullOrEmpty(currentSkinUrl))
+    {
+        <div class="lightbox-overlay" @onclick="() => isLightboxOpen = false">
+            <div class="lightbox-header" @onclick:stopPropagation="true">
+                <div class="lightbox-title">
+                    <span class="sec-tag">PRTS // HIGH-RES VISUAL ASSET</span>
+                    <span class="skin-title">@name — @(selectedSkin?.DisplayName ?? "Default Outfit")</span>
+                </div>
+                <button class="lightbox-close-btn" @onclick="() => isLightboxOpen = false">
+                    ✕ CLOSE [ESC]
+                </button>
+            </div>
+
+            <div class="lightbox-body" @onclick:stopPropagation="true">
+                <img class="lightbox-img"
+                     src="@currentSkinUrl"
+                     alt="High Resolution Splash Art" />
+            </div>
+        </div>
+    }
+
+    <!-- CHIBI 2D LIVE SPINE MODAL -->
+    @if (isChibiModalOpen)
+    {
+        <div class="chibi-modal-overlay" @onclick="CloseChibiModal">
+            <div class="chibi-modal-window" @onclick:stopPropagation="true">
+                <div class="chibi-modal-header">
+                    <div class="chibi-modal-title">
+                        <div class="title-top-row">
+                            <span class="sec-tag">PRTS // LIVE CHIBI COMBAT & ANIMATION UNIT</span>
+                            @if (availableAnimations.Count > 0)
+                            {
+                                <span class="anims-count-tag">[@availableAnimations.Count ANIMATIONS DETECTED]</span>
+                            }
+                        </div>
+                        <span class="chibi-model-info">@(string.IsNullOrEmpty(name) ? Id : name) — @(selectedSkin?.DisplayName ?? "Default Outfit")</span>
+                    </div>
+
+                    <div class="chibi-header-actions">
+                        <!-- Chuyển đổi chế độ Thực chiến (Combat) vs Ký túc xá (Dormitory) -->
+                        <div class="chibi-mode-tabs">
+                            <button class="chibi-mode-btn @(chibiMode == "combat" ? "active" : "")"
+                                    @onclick='() => SwitchChibiModeAsync("combat")'
+                                    title="Combat Mode: Attack &amp; Combat Skills">
+                                ⚔️ COMBAT
+                            </button>
+                            <button class="chibi-mode-btn @(chibiMode == "dorm" ? "active" : "")"
+                                    @onclick='() => SwitchChibiModeAsync("dorm")'
+                                    title="Dormitory Mode: Idle, Move &amp; Interactions">
+                                🏠 DORMITORY
+                            </button>
+                        </div>
+
+                        <button class="chibi-close-btn" @onclick="CloseChibiModal">
+                            ✕ CLOSE [ESC]
+                        </button>
+                    </div>
+                </div>
+
+                <div class="chibi-modal-body">
+                    <!-- Nút ẩn kích hoạt fallback về Dorm nếu mô hình Combat không có -->
+                    <button id="chibi-btn-fallback-dorm" style="display:none;" @onclick='() => SwitchChibiModeAsync("dorm")'></button>
+
+                    <!-- Khu vực Canvas Spine 2D WebGL -->
+                    <div id="chibi-canvas-container" class="chibi-canvas-box">
+                    </div>
+
+                    <!-- Thanh điều khiển động tác nhân vật (Dynamic Action & Skills) -->
+                    <div class="chibi-controls-bar">
+                        <div class="control-group-header">
+                            <span class="control-group-label">
+                                @(chibiMode == "combat" ? "COMBAT TACTICS & SKILLS //" : "DORMITORY INTERACTIONS //")
+                            </span>
+                            @if (isChibiLoading)
+                            {
+                                <span class="loading-anim-tag">SYNCING SPINE ASSETS...</span>
+                            }
+                        </div>
+                        <div class="chibi-btn-group">
+                            @if (availableAnimations.Count > 0)
+                            {
+                                @foreach (var anim in availableAnimations)
+                                {
+                                    var isLoop = IsLoopAnimation(anim);
+                                    <button class="chibi-act-btn @(currentAction == anim ? "active" : "") @(GetAnimBtnClass(anim))"
+                                            @onclick='() => PlayChibiAction(anim, isLoop)'
+                                            title="@anim (@(isLoop ? "Loop" : "One-shot"))">
+                                        @FormatAnimLabel(anim)
+                                    </button>
+                                }
+                            }
+                            else if (isChibiLoading)
+                            {
+                                <div class="chibi-loading-msg">Syncing Spine 2D skeleton assets...</div>
+                            }
+                            else
+                            {
+                                <!-- Fallback nút mặc định nếu khung xương chưa phản hồi -->
+                                <button class="chibi-act-btn @(currentAction == "Relax" ? "active" : "")"
+                                        @onclick='() => PlayChibiAction("Relax", true)'>
+                                    💤 RELAX / IDLE
+                                </button>
+                                <button class="chibi-act-btn @(currentAction == "Move" ? "active" : "")"
+                                        @onclick='() => PlayChibiAction("Move", true)'>
+                                    🏃 MOVE / PATROL
+                                </button>
+                                <button class="chibi-act-btn @(currentAction == "Interact" ? "active" : "")"
+                                        @onclick='() => PlayChibiAction("Interact", false)'>
+                                    💬 INTERACT
+                                </button>
+                            }
+                        </div>
+
+                        <!-- Thanh quản lý Bộ nhớ đệm thông minh (Smart LRU Cache) -->
+                        <div class="chibi-cache-footer">
+                            <div class="cache-indicator">
+                                <span class="cache-dot">●</span>
+                                <span class="cache-text">SMART LRU CACHE: <strong class="cache-val">@cacheSizeMB MB</strong> / 50 MB</span>
+                            </div>
+                            <button class="chibi-clear-cache-btn" @onclick="ClearChibiCacheAsync" title="Clear Chibi cache to free up disk space">
+                                🧹 CLEAR CACHE
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<style>
+    .bio-container {
+        padding: 20px;
+        min-height: 100vh;
+        background-color: #080c14;
+        color: #e2e8f0;
+        box-sizing: border-box;
+    }
+
+    .bio-topbar {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        margin-bottom: 16px;
+        border-bottom: 1px solid #1e293b;
+        padding-bottom: 12px;
+    }
+
+    .btn-bio-back {
+        background: transparent;
+        border: 1px solid #334155;
+        color: #94a3b8;
+        padding: 6px 14px;
+        cursor: pointer;
+        font-weight: 700;
+        letter-spacing: 1px;
+        transition: all 0.2s ease;
+    }
+
+        .btn-bio-back:hover {
+            border-color: #0284c7;
+            color: #38bdf8;
+        }
+
+    .bio-terminal-code {
+        font-size: 11px;
+        font-weight: 700;
+        color: #475569;
+        letter-spacing: 1px;
+    }
+
+    /* Màn hình loading PRTS */
+    .bio-loading-container, .bio-notfound-container {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 60vh;
+        gap: 16px;
+    }
+
+    .bio-loading-spinner {
+        width: 36px;
+        height: 36px;
+        border: 2px solid #1e293b;
+        border-top-color: #0284c7;
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+    }
+
+    @@keyframes spin {
+        to {
+            transform: rotate(360deg);
+        }
+    }
+
+    .bio-loading-tag {
+        font-size: 13px;
+        font-weight: 800;
+        color: #38bdf8;
+        letter-spacing: 1.5px;
+    }
+
+    .bio-loading-sub {
+        font-size: 11px;
+        color: #64748b;
+    }
+
+    /* Sân khấu 2 cột */
+    .bio-stage-layout {
+        display: grid;
+        grid-template-columns: 460px 1fr;
+        height: calc(100vh - 110px);
+        gap: 24px;
+    }
+
+    /* CỘT TRÁI */
+    .bio-art-stage {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+    }
+
+    .art-frame {
+        flex: 1;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        position: relative;
+    }
+
+    .operator-splash-art {
+        object-fit: contain;
+        max-height: 70vh;
+        max-width: 100%;
+        filter: drop-shadow(0 15px 30px rgba(0, 0, 0, 0.7));
+        animation: fadeIn 0.3s ease-in-out;
+    }
+
+    @@keyframes fadeIn {
+        from {
+            opacity: 0;
+            transform: scale(0.98);
+        }
+
+        to {
+            opacity: 1;
+            transform: scale(1);
+        }
+    }
+
+    .art-loading-placeholder {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        color: #64748b;
+        font-size: 12px;
+    }
+
+    .skin-selector-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: center;
+        margin-top: 16px;
+        max-height: 120px;
+        overflow-y: auto;
+    }
+
+    .skin-artist-badge {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 8px;
+        font-size: 11px;
+        font-family: 'Share Tech Mono', monospace;
+        color: #64748b;
+        justify-content: center;
+    }
+
+        .skin-artist-badge .badge-label {
+            color: #0284c7;
+            font-weight: 700;
+        }
+
+        .skin-artist-badge .badge-val {
+            color: #cbd5e1;
+        }
+
+    .skin-btn {
+        background: rgba(15, 23, 42, 0.6);
+        border: 1px solid #334155;
+        color: #94a3b8;
+        padding: 6px 14px;
+        border-radius: 0px;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 1px;
+        transition: all 0.2s ease;
+    }
+
+        .skin-btn:hover {
+            color: #f1f5f9;
+            border-color: #64748b;
+        }
+
+        .skin-btn.active {
+            color: #38bdf8;
+            border-color: #0284c7;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.3);
+        }
+
+    /* CỘT PHẢI: DOSSIER */
+    .bio-dossier-stage {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        min-height: 0;
+    }
+
+    .dossier-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        padding-bottom: 12px;
+        border-bottom: 1px dashed #1e293b;
+    }
+
+    .dossier-id-block {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .dossier-label {
+        font-size: 11px;
+        font-weight: 700;
+        color: #0284c7;
+        letter-spacing: 1.5px;
+    }
+
+    .dossier-codename {
+        font-size: 34px;
+        font-weight: 900;
+        letter-spacing: 2px;
+        margin: 0;
+        color: #f8fafc;
+    }
+
+    .dossier-meta {
+        font-size: 12px;
+        color: #94a3b8;
+        display: flex;
+        gap: 8px;
+    }
+
+    .meta-sep {
+        color: #475569;
+    }
+
+    /* Mini Tech Tag */
+    .classified-stamp {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 8px;
+        background: rgba(239, 68, 68, 0.08);
+        border: 1px solid rgba(239, 68, 68, 0.35);
+        border-left: 2px solid #ef4444;
+        font-family: var(--font-mono, "Consolas", monospace);
+        font-size: 10px;
+        letter-spacing: 1px;
+        user-select: none;
+        box-shadow: 0 0 8px rgba(239, 68, 68, 0.1);
+    }
+
+    .stamp-status-dot {
+        width: 4px;
+        height: 4px;
+        background: #ef4444;
+        border-radius: 50%;
+        box-shadow: 0 0 4px #ef4444;
+    }
+
+    .stamp-title {
+        font-weight: 800;
+        color: #fca5a5;
+        font-size: 10px;
+    }
+
+    .stamp-sep {
+        color: rgba(239, 68, 68, 0.4);
+        font-size: 9px;
+    }
+
+    .stamp-code {
+        font-size: 9px;
+        color: #f87171;
+        opacity: 0.85;
+    }
+
+    /* Tabs */
+    .dossier-tab-strip {
+        display: flex;
+        gap: 4px;
+    }
+
+    .dossier-tab-btn {
+        background: #0f172a;
+        border: 1px solid #1e293b;
+        color: #64748b;
+        padding: 8px 16px;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 1px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        transition: all 0.2s ease;
+    }
+
+        .dossier-tab-btn .tab-idx {
+            font-size: 10px;
+            opacity: 0.6;
+        }
+
+        .dossier-tab-btn:hover {
+            color: #cbd5e1;
+        }
+
+        .dossier-tab-btn.active {
+            color: #38bdf8;
+            border-color: #0284c7;
+            background: #131d33;
+            border-bottom: 2px solid #38bdf8;
+        }
+
+    /* Khung nội dung chính */
+    .dossier-content-card {
+        flex: 1;
+        overflow-y: auto;
+        background: rgba(15, 23, 42, 0.75);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        border: 1px solid #1e293b;
+        padding: 20px;
+    }
+
+    /* Tiêu đề chung trong tab */
+    .tab-header-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 20px;
+        border-bottom: 1px solid #1e293b;
+        padding-bottom: 8px;
+    }
+
+        .tab-header-title .section-tag {
+            font-size: 11px;
+            color: #0284c7;
+            font-family: 'Share Tech Mono', monospace;
+            font-weight: 700;
+        }
+
+        .tab-header-title h3 {
+            margin: 0;
+            font-size: 14px;
+            letter-spacing: 1px;
+            color: #cbd5e1;
+            font-weight: 700;
+        }
+
+    /* TAB 1: BASIC INFO GRID */
+    .basic-info-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 16px;
+    }
+
+    .info-row {
+        background: rgba(15, 23, 42, 0.4);
+        border: 1px solid #1e293b;
+        border-left: 2px solid #0284c7;
+        padding: 10px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .info-label {
+        font-size: 10px;
+        color: #64748b;
+        font-family: 'Share Tech Mono', monospace;
+        letter-spacing: 1px;
+        font-weight: 700;
+    }
+
+    .info-value {
+        font-size: 13px;
+        color: #f1f5f9;
+        font-weight: 600;
+    }
+
+        .info-value.highlight {
+            color: #38bdf8;
+            font-weight: 800;
+        }
+
+    .infection-tag {
+        color: #fbbf24;
+    }
+
+    /* TAB 2: PHYSICAL EXAM GRID */
+    .exam-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 16px;
+    }
+
+    .exam-cell {
+        background: rgba(15, 23, 42, 0.4);
+        border: 1px solid #1e293b;
+        padding: 12px 16px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .exam-label {
+        font-size: 11px;
+        color: #94a3b8;
+        font-family: 'Share Tech Mono', monospace;
+        letter-spacing: 0.5px;
+        font-weight: 700;
+    }
+
+    .exam-grade {
+        font-size: 11px;
+        font-weight: 800;
+        padding: 4px 10px;
+        letter-spacing: 1px;
+        font-family: 'Share Tech Mono', monospace;
+        border-radius: 0px;
+    }
+
+    .grade-outstanding {
+        background: rgba(56, 189, 248, 0.15);
+        color: #38bdf8;
+        border: 1px solid #0284c7;
+    }
+
+    .grade-excellent {
+        background: rgba(34, 197, 94, 0.15);
+        color: #4ade80;
+        border: 1px solid #16a34a;
+    }
+
+    .grade-standard {
+        background: rgba(148, 163, 184, 0.15);
+        color: #cbd5e1;
+        border: 1px solid #475569;
+    }
+
+    .grade-flawed {
+        background: rgba(239, 68, 68, 0.15);
+        color: #f87171;
+        border: 1px solid #dc2626;
+    }
+
+    /* TAB 3: CLINICAL ANALYSIS */
+    .clinical-box {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+    }
+
+    .clinical-badge-row {
+        display: flex;
+    }
+
+    .oripathy-alert {
+        background: rgba(245, 158, 11, 0.1);
+        border-left: 3px solid #f59e0b;
+        color: #fbbf24;
+        font-size: 11px;
+        font-family: 'Share Tech Mono', monospace;
+        font-weight: 700;
+        padding: 6px 12px;
+        letter-spacing: 1px;
+    }
+
+    .clinical-text {
+        font-size: 13px;
+        line-height: 1.8;
+        color: #cbd5e1;
+        background: rgba(0, 0, 0, 0.2);
+        padding: 16px;
+        border: 1px dashed #1e293b;
+    }
+
+    /* TAB 4: ARCHIVE FILES */
+    .archives-list {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .archive-card {
+        background: rgba(15, 23, 42, 0.4);
+        border: 1px solid #1e293b;
+        padding: 16px;
+    }
+
+    .archive-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 12px;
+        border-bottom: 1px solid #1e293b;
+        padding-bottom: 8px;
+    }
+
+    .archive-title {
+        font-size: 13px;
+        font-weight: 800;
+        color: #38bdf8;
+        letter-spacing: 1px;
+    }
+
+    .archive-trust {
+        font-size: 10px;
+        font-family: 'Share Tech Mono', monospace;
+        color: #64748b;
+    }
+
+    .archive-body {
+        font-size: 12px;
+        line-height: 1.8;
+        color: #cbd5e1;
+    }
+
+    /* SKIN LORE CARD */
+    .skin-lore-card {
+        margin-top: 14px;
+        background: rgba(15, 23, 42, 0.5);
+        border: 1px solid #1e293b;
+        border-left: 2px solid #0284c7;
+        padding: 12px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        max-width: 440px;
+        box-sizing: border-box;
+    }
+
+    .skin-lore-header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .lore-brand {
+        font-family: 'Share Tech Mono', monospace;
+        font-size: 11px;
+        font-weight: 700;
+        color: #38bdf8;
+        letter-spacing: 1px;
+    }
+
+    .skin-lore-desc {
+        font-size: 12px;
+        line-height: 1.6;
+        color: #cbd5e1;
+    }
+
+    .skin-lore-quote {
+        font-size: 12px;
+        font-style: italic;
+        color: #94a3b8;
+        padding-left: 8px;
+        border-left: 2px solid #334155;
+    }
+
+    .quote-mark {
+        color: #38bdf8;
+        font-weight: 800;
+    }
+
+    .skin-lore-footer {
+        display: flex;
+        gap: 6px;
+        font-size: 11px;
+        margin-top: 4px;
+        font-family: 'Share Tech Mono', monospace;
+    }
+
+    .obtain-label {
+        color: #64748b;
+        font-weight: 700;
+    }
+
+    .obtain-val {
+        color: #fbbf24;
+    }
+
+    /* NÚT ZOOM VÀ CHIBI TRÊN ART FRAME */
+    .zoom-trigger-btn {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+        background: rgba(15, 23, 42, 0.85);
+        border: 1px solid rgba(56, 189, 248, 0.4);
+        color: #38bdf8;
+        padding: 6px 12px;
+        cursor: pointer;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 1px;
+        border-radius: 0px;
+        backdrop-filter: blur(4px);
+        transition: all 0.2s ease;
+        z-index: 10;
+    }
+
+        .zoom-trigger-btn:hover {
+            background: #0284c7;
+            color: #ffffff;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+        }
+
+    .chibi-trigger-btn {
+        position: absolute;
+        top: 12px;
+        left: 12px;
+        background: rgba(15, 23, 42, 0.85);
+        border: 1px solid rgba(245, 158, 11, 0.5);
+        color: #f59e0b;
+        padding: 6px 12px;
+        border-radius: 0px;
+        cursor: pointer;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 1px;
+        transition: all 0.2s ease;
+        z-index: 10;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        backdrop-filter: blur(4px);
+    }
+
+        .chibi-trigger-btn:hover {
+            background: #d97706;
+            color: #ffffff;
+            box-shadow: 0 0 12px rgba(245, 158, 11, 0.6);
+        }
+
+    /* LIGHTBOX OVERLAY */
+    .lightbox-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(5, 10, 20, 0.94);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        padding: 24px;
+        box-sizing: border-box;
+    }
+
+    .lightbox-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding-bottom: 16px;
+        border-bottom: 1px solid #1e293b;
+        flex-shrink: 0;
+    }
+
+    .lightbox-title {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+        .lightbox-title .sec-tag {
+            font-size: 11px;
+            font-weight: 800;
+            color: #0284c7;
+            letter-spacing: 1.5px;
+        }
+
+        .lightbox-title .skin-title {
+            font-size: 16px;
+            font-weight: 800;
+            color: #f8fafc;
+            letter-spacing: 1px;
+        }
+
+    .lightbox-close-btn {
+        background: transparent;
+        border: 1px solid #334155;
+        color: #94a3b8;
+        padding: 8px 16px;
+        border-radius: 0px;
+        cursor: pointer;
+        font-weight: 700;
+        letter-spacing: 1px;
+        font-size: 12px;
+        transition: all 0.2s ease;
+    }
+
+        .lightbox-close-btn:hover {
+            background: #ef4444;
+            border-color: #ef4444;
+            color: #ffffff;
+        }
+
+    .lightbox-body {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        padding-top: 16px;
+    }
+
+    .lightbox-img {
+        max-width: 92vw;
+        max-height: 84vh;
+        object-fit: contain;
+        filter: drop-shadow(0 20px 40px rgba(0, 0, 0, 0.9));
+        animation: zoomIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @@keyframes zoomIn {
+        from {
+            opacity: 0;
+            transform: scale(0.95);
+        }
+
+        to {
+            opacity: 1;
+            transform: scale(1);
+        }
+    }
+
+    /* CHIBI MODAL DIALOG */
+    .chibi-modal-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(5, 10, 20, 0.92);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        z-index: 9999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        box-sizing: border-box;
+    }
+
+    .chibi-modal-window {
+        background: #090e1a;
+        border: 1px solid #1e293b;
+        border-top: 2px solid #f59e0b;
+        width: 720px;
+        max-width: 95vw;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.9), 0 0 20px rgba(245, 158, 11, 0.15);
+        border-radius: 0px;
+    }
+
+    .chibi-modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 12px 18px;
+        background: #0f172a;
+        border-bottom: 1px solid #1e293b;
+    }
+
+    .chibi-modal-title {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .title-top-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .chibi-modal-title .sec-tag {
+        font-size: 10px;
+        font-weight: 800;
+        color: #f59e0b;
+        letter-spacing: 1.5px;
+    }
+
+    .anims-count-tag {
+        font-size: 10px;
+        color: #10b981;
+        font-weight: 800;
+        letter-spacing: 1px;
+        font-family: 'Share Tech Mono', monospace;
+    }
+
+    .chibi-model-info {
+        font-size: 14px;
+        font-weight: 800;
+        color: #f1f5f9;
+        letter-spacing: 1px;
+    }
+
+    .chibi-header-actions {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .chibi-mode-tabs {
+        display: flex;
+        gap: 4px;
+        background: #090d16;
+        padding: 3px;
+        border: 1px solid #1e293b;
+    }
+
+    .chibi-mode-btn {
+        background: transparent;
+        border: 1px solid transparent;
+        color: #64748b;
+        padding: 5px 12px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+        cursor: pointer;
+        font-family: 'Share Tech Mono', monospace;
+        transition: all 0.2s ease;
+    }
+
+    .chibi-mode-btn:hover {
+        color: #cbd5e1;
+    }
+
+    .chibi-mode-btn.active {
+        background: #1e293b;
+        color: #38bdf8;
+        border-color: #38bdf8;
+        box-shadow: 0 0 10px rgba(56, 189, 248, 0.2);
+    }
+
+    .chibi-close-btn {
+        background: transparent;
+        border: 1px solid #334155;
+        color: #94a3b8;
+        padding: 6px 12px;
+        border-radius: 0px;
+        cursor: pointer;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 1px;
+        transition: all 0.2s ease;
+    }
+
+        .chibi-close-btn:hover {
+            background: #ef4444;
+            border-color: #ef4444;
+            color: #ffffff;
+        }
+
+    .chibi-modal-body {
+        display: flex;
+        flex-direction: column;
+        background: #070b14;
+    }
+
+    .chibi-canvas-box {
+        width: 100%;
+        height: 440px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+        background-image: linear-gradient(rgba(30, 41, 59, 0.25) 1px, transparent 1px), linear-gradient(90deg, rgba(30, 41, 59, 0.25) 1px, transparent 1px);
+        background-size: 24px 24px;
+        background-position: center center;
+        overflow: hidden;
+    }
+
+        .chibi-canvas-box canvas {
+            max-width: 100% !important;
+            max-height: 100% !important;
+        }
+
+    .chibi-controls-bar {
+        padding: 12px 16px;
+        background: #0d1424;
+        border-top: 1px solid #1e293b;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .control-group-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    .control-group-label {
+        font-size: 10px;
+        font-weight: 800;
+        color: #64748b;
+        letter-spacing: 1.5px;
+        font-family: 'Share Tech Mono', monospace;
+    }
+
+    .loading-anim-tag {
+        font-size: 10px;
+        color: #f59e0b;
+        font-weight: 700;
+        letter-spacing: 1px;
+        font-family: 'Share Tech Mono', monospace;
+    }
+
+    .chibi-loading-msg {
+        color: #94a3b8;
+        font-size: 11px;
+        font-family: 'Share Tech Mono', monospace;
+        padding: 8px 0;
+    }
+
+    .chibi-btn-group {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .chibi-act-btn {
+        background: rgba(15, 23, 42, 0.8);
+        border: 1px solid #334155;
+        color: #94a3b8;
+        padding: 6px 12px;
+        border-radius: 0px;
+        cursor: pointer;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 1px;
+        transition: all 0.15s ease;
+        font-family: 'Share Tech Mono', monospace;
+    }
+
+        .chibi-act-btn:hover {
+            border-color: #f59e0b;
+            color: #f8fafc;
+        }
+
+        .chibi-act-btn.active {
+            background: rgba(245, 158, 11, 0.15);
+            border-color: #f59e0b;
+            color: #f59e0b;
+            box-shadow: 0 0 10px rgba(245, 158, 11, 0.25);
+        }
+
+        .chibi-act-btn.btn-anim-attack:hover, .chibi-act-btn.btn-anim-attack.active {
+            border-color: #ef4444 !important;
+            color: #ef4444 !important;
+            background: rgba(239, 68, 68, 0.15) !important;
+            box-shadow: 0 0 10px rgba(239, 68, 68, 0.3) !important;
+        }
+
+        .chibi-act-btn.btn-anim-skill:hover, .chibi-act-btn.btn-anim-skill.active {
+            border-color: #a855f7 !important;
+            color: #c084fc !important;
+            background: rgba(168, 85, 247, 0.15) !important;
+            box-shadow: 0 0 10px rgba(168, 85, 247, 0.3) !important;
+        }
+
+        .chibi-act-btn.btn-anim-die:hover, .chibi-act-btn.btn-anim-die.active {
+            border-color: #64748b !important;
+            color: #94a3b8 !important;
+            background: rgba(100, 116, 139, 0.15) !important;
+        }
+
+    .chibi-cache-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-top: 8px;
+        margin-top: 6px;
+        border-top: 1px dashed rgba(51, 65, 85, 0.6);
+    }
+
+    .cache-indicator {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 10px;
+        color: #64748b;
+        font-family: 'Share Tech Mono', monospace;
+        letter-spacing: 1px;
+    }
+
+    .cache-dot {
+        color: #10b981;
+        font-size: 8px;
+    }
+
+    .cache-val {
+        color: #38bdf8;
+    }
+
+    .chibi-clear-cache-btn {
+        background: transparent;
+        border: 1px solid #334155;
+        color: #94a3b8;
+        padding: 3px 8px;
+        font-size: 9px;
+        font-weight: 700;
+        cursor: pointer;
+        font-family: 'Share Tech Mono', monospace;
+        letter-spacing: 1px;
+        transition: all 0.2s ease;
+    }
+
+        .chibi-clear-cache-btn:hover {
+            border-color: #ef4444;
+            color: #ef4444;
+            background: rgba(239, 68, 68, 0.1);
+        }
+
+    /* MÀN RESTRICTED CHO NHÂN VẬT KHÔNG CÓ BIO */
+    .dossier-restricted-card {
+        background: rgba(15, 23, 42, 0.75);
+        backdrop-filter: blur(8px);
+        border: 1px solid #334155;
+        border-top: 2px solid #ef4444;
+        padding: 24px;
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        box-sizing: border-box;
+        gap: 20px;
+    }
+
+    .restricted-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        border-bottom: 1px dashed rgba(239, 68, 68, 0.3);
+        padding-bottom: 16px;
+    }
+
+    .restricted-title-block {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .restricted-tag {
+        font-size: 11px;
+        font-weight: 800;
+        color: #ef4444;
+        letter-spacing: 2px;
+        font-family: 'Share Tech Mono', monospace;
+    }
+
+    .restricted-code {
+        font-size: 28px;
+        font-weight: 900;
+        color: #f8fafc;
+        letter-spacing: 2px;
+        margin: 0;
+    }
+
+    .restricted-sub {
+        font-size: 11px;
+        color: #64748b;
+        font-family: 'Share Tech Mono', monospace;
+    }
+
+    .redacted-stamp {
+        border: 2px solid #ef4444;
+        color: #ef4444;
+        padding: 4px 12px;
+        font-family: 'Share Tech Mono', monospace;
+        font-size: 13px;
+        font-weight: 800;
+        letter-spacing: 2px;
+        transform: rotate(-4deg);
+        background: rgba(239, 68, 68, 0.08);
+    }
+
+    .restricted-body {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        flex: 1;
+    }
+
+    .restricted-alert-box {
+        display: flex;
+        gap: 12px;
+        background: rgba(245, 158, 11, 0.08);
+        border-left: 3px solid #f59e0b;
+        padding: 12px 16px;
+        align-items: flex-start;
+    }
+
+    .alert-icon {
+        color: #f59e0b;
+        font-size: 18px;
+    }
+
+    .alert-text strong {
+        color: #f59e0b;
+        font-family: 'Share Tech Mono', monospace;
+        font-size: 12px;
+        letter-spacing: 1px;
+        display: block;
+        margin-bottom: 4px;
+    }
+
+    .alert-text p {
+        color: #cbd5e1;
+        font-size: 12px;
+        line-height: 1.5;
+        margin: 0;
+    }
+
+    .redacted-intel-section {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        background: rgba(0, 0, 0, 0.3);
+        padding: 18px;
+        border: 1px dashed rgba(100, 116, 139, 0.3);
+    }
+
+    .intel-line {
+        display: flex;
+        align-items: center;
+        font-size: 12px;
+        gap: 12px;
+    }
+
+    .intel-label {
+        width: 140px;
+        color: #64748b;
+        font-family: 'Share Tech Mono', monospace;
+        font-weight: 700;
+    }
+
+    .intel-val {
+        color: #e2e8f0;
+    }
+
+        .intel-val.warning {
+            color: #ef4444;
+            font-family: 'Share Tech Mono', monospace;
+            font-weight: 700;
+        }
+
+    .redacted-block {
+        background: #0f172a;
+        color: #334155;
+        padding: 2px 8px;
+        letter-spacing: 2px;
+        user-select: none;
+        font-family: monospace;
+    }
+
+    .restricted-footer-note {
+        margin-top: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        align-items: flex-start;
+    }
+
+        .restricted-footer-note p {
+            color: #64748b;
+            font-style: italic;
+            font-size: 12px;
+            margin: 0;
+        }
+
+    .btn-goto-combat {
+        background: rgba(56, 189, 248, 0.1);
+        border: 1px solid #0284c7;
+        color: #38bdf8;
+        padding: 10px 20px;
+        font-family: 'Share Tech Mono', monospace;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        letter-spacing: 1px;
+        transition: all 0.2s ease;
+        border-radius: 0px;
+    }
+
+        .btn-goto-combat:hover {
+            background: #0284c7;
+            color: #ffffff;
+            box-shadow: 0 0 12px rgba(56, 189, 248, 0.4);
+        }
+
+    /* ==========================================================================
+       PRTS VOICE ARCHIVES & AUDIO PLAYER TERMINAL STYLES
+       ========================================================================== */
+    .voice-pane {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .voice-header-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        flex-wrap: wrap;
+        gap: 12px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid rgba(56, 189, 248, 0.2);
+    }
+
+    .voice-header-meta {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .voice-actor-tag {
+        font-family: 'Share Tech Mono', monospace;
+        font-size: 13px;
+        font-weight: 700;
+        color: #ffd000;
+        letter-spacing: 1px;
+    }
+
+    .dialect-selector-group {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        background: #10161f;
+        padding: 4px 8px;
+        border: 1px solid #1e293b;
+    }
+
+    .dialect-label {
+        font-family: 'Share Tech Mono', monospace;
+        font-size: 11px;
+        color: #64748b;
+        font-weight: 700;
+    }
+
+    .dialect-btn {
+        background: transparent;
+        border: 1px solid #334155;
+        color: #94a3b8;
+        font-family: 'Share Tech Mono', monospace;
+        font-size: 11px;
+        padding: 3px 8px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        border-radius: 0px;
+    }
+
+    .dialect-btn:hover {
+        border-color: #38bdf8;
+        color: #e2e8f0;
+    }
+
+    .dialect-btn.active {
+        background: rgba(56, 189, 248, 0.2);
+        border-color: #38bdf8;
+        color: #38bdf8;
+        font-weight: 700;
+    }
+
+    .prts-player-console {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .console-display-screen {
+        position: relative;
+        background: linear-gradient(180deg, #0b1119 0%, #060a0f 100%);
+        border: 1px solid #0284c7;
+        box-shadow: 0 0 20px rgba(2, 132, 199, 0.15), inset 0 0 15px rgba(2, 132, 199, 0.05);
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        overflow: hidden;
+    }
+
+    .screen-scanlines {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%);
+        background-size: 100% 4px;
+        pointer-events: none;
+        opacity: 0.6;
+    }
+
+    .screen-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-family: 'Share Tech Mono', monospace;
+        font-size: 12px;
+        border-bottom: 1px dashed rgba(56, 189, 248, 0.2);
+        padding-bottom: 8px;
+        z-index: 1;
+    }
+
+    .screen-indicator {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: #64748b;
+    }
+
+    .screen-indicator.playing {
+        color: #38bdf8;
+    }
+
+    .pulse-dot {
+        width: 8px;
+        height: 8px;
+        background: #475569;
+        border-radius: 50%;
+        display: inline-block;
+    }
+
+    .screen-indicator.playing .pulse-dot {
+        background: #00f0ff;
+        box-shadow: 0 0 8px #00f0ff;
+        animation: prts-pulse 1s infinite alternate ease-in-out;
+    }
+
+    @@keyframes prts-pulse {
+        from { opacity: 0.4; }
+        to { opacity: 1; }
+    }
+
+    .screen-track-id {
+        color: #ffd000;
+        font-weight: 700;
+    }
+
+    .screen-subtitle-box {
+        min-height: 70px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 12px 16px;
+        background: rgba(15, 23, 42, 0.6);
+        border: 1px solid rgba(56, 189, 248, 0.15);
+        z-index: 1;
+    }
+
+    .subtitle-text {
+        font-family: 'Plus Jakarta Sans', sans-serif;
+        font-size: 15px;
+        line-height: 1.6;
+        color: #f1f5f9;
+        font-weight: 500;
+        margin: 0;
+        text-shadow: 0 0 8px rgba(255, 255, 255, 0.2);
+    }
+
+    .subtitle-placeholder {
+        font-family: 'Share Tech Mono', monospace;
+        font-size: 12px;
+        color: #475569;
+        letter-spacing: 1.5px;
+        margin: 0;
+    }
+
+    .console-timeline-bar {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        z-index: 1;
+    }
+
+    .timeline-controls {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .player-btn-main {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        background: #0284c7;
+        color: #ffffff;
+        border: none;
+        padding: 8px 18px;
+        font-family: 'Share Tech Mono', monospace;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        letter-spacing: 1px;
+        border-radius: 0px;
+        transition: all 0.2s ease;
+    }
+
+    .player-btn-main:hover {
+        background: #0ea5e9;
+        box-shadow: 0 0 12px rgba(14, 165, 233, 0.5);
+    }
+
+    .player-btn-main.btn-pause {
+        background: #e11d48;
+    }
+
+    .player-btn-main.btn-pause:hover {
+        background: #f43f5e;
+        box-shadow: 0 0 12px rgba(244, 63, 94, 0.5);
+    }
+
+    .player-btn-stop {
+        background: #1e293b;
+        color: #94a3b8;
+        border: 1px solid #334155;
+        padding: 8px 14px;
+        font-family: 'Share Tech Mono', monospace;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        border-radius: 0px;
+        transition: all 0.2s ease;
+    }
+
+    .player-btn-stop:hover {
+        color: #ffffff;
+        border-color: #64748b;
+    }
+
+    .prts-equalizer {
+        display: flex;
+        align-items: flex-end;
+        gap: 4px;
+        height: 24px;
+        padding: 0 8px;
+        margin-left: auto;
+    }
+
+    .eq-bar {
+        width: 3px;
+        background: #334155;
+        border-radius: 1px;
+        height: 4px;
+        transition: height 0.15s ease;
+    }
+
+    .prts-equalizer.animating .eq-bar {
+        background: #00f0ff;
+        box-shadow: 0 0 6px rgba(0, 240, 255, 0.4);
+        animation: eq-bounce 0.6s infinite ease-in-out alternate;
+    }
+
+    .prts-equalizer.animating .bar-1 { animation-delay: 0.1s; animation-duration: 0.45s; }
+    .prts-equalizer.animating .bar-2 { animation-delay: 0.25s; animation-duration: 0.6s; }
+    .prts-equalizer.animating .bar-3 { animation-delay: 0.05s; animation-duration: 0.35s; }
+    .prts-equalizer.animating .bar-4 { animation-delay: 0.4s; animation-duration: 0.7s; }
+    .prts-equalizer.animating .bar-5 { animation-delay: 0.15s; animation-duration: 0.5s; }
+    .prts-equalizer.animating .bar-6 { animation-delay: 0.3s; animation-duration: 0.65s; }
+    .prts-equalizer.animating .bar-7 { animation-delay: 0.2s; animation-duration: 0.4s; }
+
+    @@keyframes eq-bounce {
+        0% { height: 3px; }
+        100% { height: 22px; }
+    }
+
+    .timeline-slider-wrap {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .time-readout {
+        font-family: 'Share Tech Mono', monospace;
+        font-size: 11px;
+        color: #94a3b8;
+        min-width: 38px;
+    }
+
+    .prts-seek-range {
+        flex: 1;
+        -webkit-appearance: none;
+        height: 4px;
+        background: #1e293b;
+        outline: none;
+        border-radius: 0px;
+    }
+
+    .prts-seek-range::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 12px;
+        height: 12px;
+        background: #00f0ff;
+        cursor: pointer;
+        border-radius: 0px;
+        box-shadow: 0 0 6px #00f0ff;
+    }
+
+    .voice-category-nav {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .voice-cat-pill {
+        background: #10161f;
+        border: 1px solid #1e293b;
+        color: #94a3b8;
+        font-family: 'Share Tech Mono', monospace;
+        font-size: 11px;
+        font-weight: 700;
+        padding: 6px 14px;
+        cursor: pointer;
+        letter-spacing: 1px;
+        border-radius: 0px;
+        transition: all 0.2s ease;
+    }
+
+    .voice-cat-pill:hover {
+        border-color: #38bdf8;
+        color: #ffffff;
+    }
+
+    .voice-cat-pill.active {
+        background: #0284c7;
+        border-color: #0284c7;
+        color: #ffffff;
+        box-shadow: 0 0 10px rgba(2, 132, 199, 0.4);
+    }
+
+    .voice-lines-matrix {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        max-height: 480px;
+        overflow-y: auto;
+        padding-right: 4px;
+    }
+
+    .voice-line-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        background: rgba(15, 23, 42, 0.5);
+        border: 1px solid #1e293b;
+        padding: 10px 14px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+
+    .voice-line-item:hover {
+        background: rgba(30, 41, 59, 0.7);
+        border-color: #334155;
+    }
+
+    .voice-line-item.selected {
+        border-color: #0284c7;
+        background: rgba(2, 132, 199, 0.1);
+    }
+
+    .voice-line-item.playing {
+        border-color: #00f0ff;
+        background: rgba(0, 240, 255, 0.08);
+        box-shadow: inset 0 0 8px rgba(0, 240, 255, 0.1);
+    }
+
+    .voice-play-trigger {
+        width: 28px;
+        height: 28px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #1e293b;
+        border: 1px solid #334155;
+        font-size: 11px;
+        color: #94a3b8;
+        flex-shrink: 0;
+    }
+
+    .voice-line-item.selected .voice-play-trigger {
+        background: #0284c7;
+        border-color: #38bdf8;
+        color: #ffffff;
+    }
+
+    .voice-line-item.playing .voice-play-trigger {
+        background: #00f0ff;
+        border-color: #00f0ff;
+        color: #0b1119;
+    }
+
+    .voice-meta-col {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .voice-top-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-family: 'Share Tech Mono', monospace;
+    }
+
+    .voice-id-tag {
+        font-size: 11px;
+        color: #38bdf8;
+        font-weight: 700;
+    }
+
+    .voice-title-label {
+        font-size: 13px;
+        color: #e2e8f0;
+        font-weight: 700;
+        font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+
+    .voice-category-badge {
+        font-size: 10px;
+        color: #64748b;
+        background: #0f172a;
+        padding: 1px 6px;
+        border: 1px solid #1e293b;
+    }
+
+    .voice-snippet {
+        font-size: 12px;
+        color: #94a3b8;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+
+    .voice-action-col {
+        font-family: 'Share Tech Mono', monospace;
+        font-size: 10px;
+        color: #64748b;
+        letter-spacing: 1px;
+        flex-shrink: 0;
+    }
+
+    .voice-line-item.playing .voice-action-col {
+        color: #00f0ff;
+        font-weight: 700;
+    }
+</style>
+
+@code {
+    [Parameter]
+    public string Id { get; set; } = string.Empty;
+
+    private string activeTab = "basic";
+    private OperatorHandbook? handbook;
+    private string name = string.Empty;
+    private bool isLoading = true;
+    private bool isLightboxOpen = false;
+
+    // Voice Lines state
+    private List<CharWordData> operatorVoiceLines = new();
+    private List<string> voiceDialects = new();
+    private string selectedVoiceDialect = string.Empty;
+    private string activeVoiceCategory = "ALL";
+    private CharWordData? currentlyPlayingVoice;
+    private bool isVoicePlaying = false;
+    private double currentVoiceTime = 0;
+    private double currentVoiceDuration = 0;
+    private DotNetObjectReference<OperatorBio>? voiceDotNetRef;
+
+    [JSInvokable]
+    public void OnVoiceProgress(double currentTime, double duration)
+    {
+        currentVoiceTime = currentTime;
+        currentVoiceDuration = duration;
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void OnVoicePlayStateChanged(string voiceId, bool playing)
+    {
+        if (currentlyPlayingVoice?.VoiceId == voiceId)
+        {
+            isVoicePlaying = playing;
+            StateHasChanged();
+        }
+    }
+
+    [JSInvokable]
+    public void OnVoiceEnded(string voiceId)
+    {
+        if (currentlyPlayingVoice?.VoiceId == voiceId)
+        {
+            isVoicePlaying = false;
+            currentVoiceTime = 0;
+            StateHasChanged();
+        }
+    }
+
+    [JSInvokable]
+    public void OnVoiceError(string voiceId)
+    {
+        if (currentlyPlayingVoice?.VoiceId == voiceId)
+        {
+            isVoicePlaying = false;
+            StateHasChanged();
+        }
+    }
+
+    // Chibi Spine 2D state
+    private bool isChibiModalOpen = false;
+    private bool shouldInitChibi = false;
+    private string currentAction = "Relax";
+    private string chibiMode = "combat"; // "combat" (Thực chiến) vs "dorm" (Ký túc xá)
+    private List<string> availableAnimations = new();
+    private bool isChibiLoading = false;
+    private string cacheSizeMB = "0.0";
+    private DotNetObjectReference<OperatorBio>? dotNetRef;
+
+    [JSInvokable]
+    public void OnAnimationsLoaded(string[] anims, string sizeMB)
+    {
+        availableAnimations = anims?.ToList() ?? new();
+        cacheSizeMB = string.IsNullOrEmpty(sizeMB) ? "0.0" : sizeMB;
+        if (availableAnimations.Count > 0)
+        {
+            currentAction = availableAnimations.FirstOrDefault(a =>
+                a.Equals("Idle", StringComparison.OrdinalIgnoreCase) ||
+                a.Equals("Relax", StringComparison.OrdinalIgnoreCase) ||
+                a.Equals("Default", StringComparison.OrdinalIgnoreCase)) ?? availableAnimations[0];
+        }
+        isChibiLoading = false;
+        StateHasChanged();
+    }
+
+    // Skin & Art state
+    private int currentElite = 0;
+    private string currentSkinUrl = string.Empty;
+    private List<CharSkinData> operatorSkins = new();
+    private CharSkinData? selectedSkin;
+
+    protected override async Task OnInitializedAsync()
+    {
+        isLoading = true;
+        try
+        {
+            // 1. Tải dữ liệu lý lịch từ CharacterService
+            handbook = await CharService.GetOperatorHandbookAsync(Id);
+            name = await CharService.GetNameById(Id);
+
+            // 2. Tải danh sách Voice Lines từ charword_table
+            operatorVoiceLines = await CharService.GetOperatorVoiceLinesAsync(Id);
+            if (operatorVoiceLines.Count > 0)
+            {
+                voiceDialects = operatorVoiceLines
+                    .Select(v => v.WordKey)
+                    .Distinct()
+                    .ToList();
+                selectedVoiceDialect = voiceDialects.FirstOrDefault() ?? Id;
+                currentlyPlayingVoice = operatorVoiceLines.FirstOrDefault();
+            }
+
+            // 3. Tải danh sách Skin từ skin_table
+            operatorSkins = await CharService.GetOperatorSkinsAsync(Id);
+            if (operatorSkins.Count > 0)
+            {
+                selectedSkin = operatorSkins.FirstOrDefault();
+                if (selectedSkin != null)
+                {
+                    await LoadSkinArtAsync(selectedSkin);
+                }
+            }
+            else
+            {
+                // Fallback nếu không có skin table
+                await LoadOperatorArtAsync(currentElite);
+            }
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            voiceDotNetRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("prtsVoicePlayer.init", voiceDotNetRef);
+        }
+
+        if (shouldInitChibi)
+        {
+            shouldInitChibi = false;
+            await Task.Delay(60);
+            await InitChibiPlayerAsync();
+        }
+    }
+
+    private async Task OpenChibiModal()
+    {
+        isChibiModalOpen = true;
+        shouldInitChibi = true;
+        availableAnimations.Clear();
+        isChibiLoading = true;
+        try
+        {
+            cacheSizeMB = await JS.InvokeAsync<string>("ChibiViewer.getCacheSizeMB");
+        }
+        catch { }
+    }
+
+    private async Task SwitchChibiModeAsync(string mode)
+    {
+        if (chibiMode == mode && availableAnimations.Count > 0) return;
+        chibiMode = mode;
+        availableAnimations.Clear();
+        isChibiLoading = true;
+        StateHasChanged();
+        await InitChibiPlayerAsync();
+    }
+
+    private async Task InitChibiPlayerAsync()
+    {
+        string skelUrl;
+        string atlasUrl;
+
+        if (chibiMode == "combat")
+        {
+            var combatAsset = (selectedSkin != null && !string.IsNullOrEmpty(selectedSkin.BuildingId))
+                ? selectedSkin.BuildingId.Replace('#', '_')
+                : Id;
+            skelUrl = $"https://raw.githubusercontent.com/fexli/ArknightsResource/main/spine/{Id}/{combatAsset}/Front/{combatAsset}.skel";
+            atlasUrl = $"https://raw.githubusercontent.com/fexli/ArknightsResource/main/spine/{Id}/{combatAsset}/Front/{combatAsset}.atlas";
+        }
+        else
+        {
+            if (selectedSkin != null && selectedSkin.IsBuySkin && !string.IsNullOrEmpty(selectedSkin.BuildingId))
+            {
+                var buildingAsset = selectedSkin.BuildingId;
+                var folder = buildingAsset.StartsWith("char_") ? buildingAsset[5..] : buildingAsset;
+                var folderEncoded = Uri.EscapeDataString(folder);
+                var fileEncoded = Uri.EscapeDataString($"build_{buildingAsset}");
+                skelUrl = $"https://raw.githubusercontent.com/isHarryh/Ark-Models/main/models/{folderEncoded}/{fileEncoded}.skel";
+                atlasUrl = $"https://raw.githubusercontent.com/isHarryh/Ark-Models/main/models/{folderEncoded}/{fileEncoded}.atlas";
+            }
+            else
+            {
+                var cleanId = Id.StartsWith("char_") ? Id[5..] : Id;
+                skelUrl = $"https://raw.githubusercontent.com/isHarryh/Ark-Models/main/models/{cleanId}/build_char_{cleanId}.skel";
+                atlasUrl = $"https://raw.githubusercontent.com/isHarryh/Ark-Models/main/models/{cleanId}/build_char_{cleanId}.atlas";
+            }
+        }
+
+        try
+        {
+            dotNetRef ??= DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("ChibiViewer.init", "chibi-canvas-container", skelUrl, atlasUrl, dotNetRef);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[ChibiViewer] Error initializing Spine: {ex.Message}");
+            isChibiLoading = false;
+        }
+    }
+
+    private async Task PlayChibiAction(string animName, bool loop)
+    {
+        currentAction = animName;
+        try
+        {
+            await JS.InvokeVoidAsync("ChibiViewer.setAnimation", animName, loop);
+        }
+        catch { }
+    }
+
+    private string FormatAnimLabel(string name)
+    {
+        var lower = name.ToLowerInvariant();
+
+        // 1. Nhóm Đòn đánh thường (Attack)
+        if (lower == "attack") return "⚔️ ATTACK";
+        if (lower.Contains("attack_begin") || lower.Contains("attack_start")) return "⚔️ ATK START";
+        if (lower.Contains("attack_end")) return "⚔️ ATK END";
+        if (lower.Contains("attack")) return $"⚔️ {name.ToUpper()}";
+
+        // 2. Nhóm Kỹ năng 3 (Skill 3)
+        if (lower == "skill_3_begin" || lower == "skill3_begin") return "🔥 SKILL 3 START";
+        if (lower == "skill_3_end" || lower == "skill3_end") return "🔥 SKILL 3 END";
+        if (lower == "skill_3_loop" || lower == "skill3_loop") return "🔥 SKILL 3 LOOP";
+        if (lower == "skill_3" || lower == "skill3") return "🔥 SKILL 3";
+
+        // 3. Nhóm Kỹ năng 2 (Skill 2)
+        if (lower == "skill_2_begin" || lower == "skill2_begin") return "⚡ SKILL 2 START";
+        if (lower == "skill_2_end" || lower == "skill2_end") return "⚡ SKILL 2 END";
+        if (lower == "skill_2_loop" || lower == "skill2_loop") return "⚡ SKILL 2 LOOP";
+        if (lower == "skill_2" || lower == "skill2") return "⚡ SKILL 2";
+
+        // 4. Nhóm Kỹ năng chung / Kỹ năng 1 (Skill 1 / Sub-animations)
+        if (lower == "skill_begin" || lower == "skill_start") return "💥 SKILL START";
+        if (lower == "skill_end") return "💥 SKILL END";
+        if (lower == "skill_idle") return "⚡ SKILL IDLE";
+        if (lower == "skill_loop_2") return "🔥 SKILL LOOP 2";
+        if (lower == "skill_loop" || lower == "skill_loop_1") return "⚡ SKILL LOOP";
+        if (lower == "skill") return "💥 SKILL";
+        if (lower.Contains("skill")) return $"💥 {name.ToUpper()}";
+
+        // 5. Tư thế sẵn sàng & Xuất kích
+        if (lower == "default") return "🛡️ DEFAULT";
+        if (lower == "idle") return "🛡️ IDLE";
+        if (lower == "start") return "🚀 DEPLOY";
+        if (lower == "die") return "💀 DEFEAT";
+
+        // 6. Hoạt ảnh Ký túc xá (Dormitory)
+        if (lower == "relax") return "💤 RELAX";
+        if (lower == "move") return "🏃 MOVE";
+        if (lower == "interact") return "💬 INTERACT";
+        if (lower == "sit") return "🪑 SIT";
+        if (lower == "sleep") return "🛌 SLEEP";
+        if (lower == "special") return "✨ SPECIAL";
+
+        return $"▶ {name.ToUpper()}";
+    }
+
+    private string GetAnimBtnClass(string name)
+    {
+        var lower = name.ToLowerInvariant();
+        if (lower.Contains("attack")) return "btn-anim-attack";
+        if (lower.Contains("skill")) return "btn-anim-skill";
+        if (lower.Contains("die")) return "btn-anim-die";
+        return "";
+    }
+
+    private bool IsLoopAnimation(string name)
+    {
+        var lower = name.ToLowerInvariant();
+        return lower == "idle" || lower == "default" || lower == "relax" || lower == "move" || lower == "sit" || lower == "sleep" || lower.Contains("loop") || lower.Contains("skill_idle");
+    }
+
+    private async Task ClearChibiCacheAsync()
+    {
+        try
+        {
+            cacheSizeMB = await JS.InvokeAsync<string>("ChibiViewer.clearCache");
+            StateHasChanged();
+        }
+        catch { }
+    }
+
+    private async Task CloseChibiModal()
+    {
+        isChibiModalOpen = false;
+        availableAnimations.Clear();
+        try
+        {
+            await JS.InvokeVoidAsync("ChibiViewer.dispose");
+        }
+        catch { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("ChibiViewer.dispose");
+        }
+        catch { }
+        try
+        {
+            await JS.InvokeVoidAsync("prtsVoicePlayer.dispose");
+        }
+        catch { }
+        voiceDotNetRef?.Dispose();
+        voiceDotNetRef = null;
+        dotNetRef?.Dispose();
+        dotNetRef = null;
+    }
+
+    private async Task SelectSkinAsync(CharSkinData skin)
+    {
+        if (selectedSkin?.SkinId == skin.SkinId) return;
+        selectedSkin = skin;
+        await LoadSkinArtAsync(skin);
+        if (isChibiModalOpen)
+        {
+            availableAnimations.Clear();
+            isChibiLoading = true;
+            await InitChibiPlayerAsync();
+        }
+    }
+
+    private async Task LoadSkinArtAsync(CharSkinData skin)
+    {
+        var rawUrl = skin.GetSplashUrl();
+        if (ImageService.TryGetCachedImage(rawUrl, "characters", out var cachedUri))
+        {
+            currentSkinUrl = cachedUri;
+        }
+        else
+        {
+            currentSkinUrl = await ImageService.GetImageAsync(rawUrl, null, "characters");
+        }
+    }
+
+    private async Task SwitchSkin(int elite)
+    {
+        if (currentElite == elite) return;
+        currentElite = elite;
+        await LoadOperatorArtAsync(elite);
+    }
+
+    private async Task LoadOperatorArtAsync(int eliteLevel)
+    {
+        var rawUrl = eliteLevel switch
+        {
+            2 => $"https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/characters/{Id}/{Id}_2.png",
+            _ => $"https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/characters/{Id}/{Id}_1.png"
+        };
+
+        if (ImageService.TryGetCachedImage(rawUrl, "characters", out var cachedUri))
+        {
+            currentSkinUrl = cachedUri;
+        }
+        else
+        {
+            currentSkinUrl = await ImageService.GetImageAsync(rawUrl, null, "characters");
+        }
+    }
+
+    private string GetGradeBadgeClass(string grade)
+    {
+        return grade?.Trim().ToLowerInvariant() switch
+        {
+            "outstanding" => "grade-outstanding",
+            "excellent" => "grade-excellent",
+            "standard" or "normal" => "grade-standard",
+            "flawed" => "grade-flawed",
+            _ => "grade-standard"
+        };
+    }
+
+    private IEnumerable<CharWordData> GetFilteredVoiceLines()
+    {
+        var lines = operatorVoiceLines.AsEnumerable();
+        if (!string.IsNullOrEmpty(selectedVoiceDialect))
+        {
+            lines = lines.Where(v => v.WordKey == selectedVoiceDialect);
+        }
+        if (activeVoiceCategory != "ALL")
+        {
+            lines = lines.Where(v => v.Category.Contains(activeVoiceCategory, StringComparison.OrdinalIgnoreCase));
+        }
+        return lines;
+    }
+
+    private async Task PlayVoiceLineAsync(CharWordData line)
+    {
+        if (currentlyPlayingVoice?.CharWordId == line.CharWordId && isVoicePlaying)
+        {
+            await JS.InvokeVoidAsync("prtsVoicePlayer.pause");
+            isVoicePlaying = false;
+            return;
+        }
+
+        currentlyPlayingVoice = line;
+        isVoicePlaying = true;
+        currentVoiceTime = 0;
+        currentVoiceDuration = 0;
+
+        await JS.InvokeVoidAsync("prtsVoicePlayer.play", 
+            line.VoiceId, 
+            line.GetAudioUrl(), 
+            line.GetFallbackAudioUrl());
+    }
+
+    private async Task ToggleVoicePlayPauseAsync()
+    {
+        if (currentlyPlayingVoice == null)
+        {
+            var first = GetFilteredVoiceLines().FirstOrDefault();
+            if (first != null) await PlayVoiceLineAsync(first);
+            return;
+        }
+
+        if (isVoicePlaying)
+        {
+            await JS.InvokeVoidAsync("prtsVoicePlayer.pause");
+            isVoicePlaying = false;
+        }
+        else
+        {
+            await JS.InvokeVoidAsync("prtsVoicePlayer.play", 
+                currentlyPlayingVoice.VoiceId, 
+                currentlyPlayingVoice.GetAudioUrl(), 
+                currentlyPlayingVoice.GetFallbackAudioUrl());
+            isVoicePlaying = true;
+        }
+    }
+
+    private async Task StopVoiceAsync()
+    {
+        await JS.InvokeVoidAsync("prtsVoicePlayer.stop");
+        isVoicePlaying = false;
+        currentVoiceTime = 0;
+    }
+
+    private async Task SeekVoiceAsync(ChangeEventArgs e)
+    {
+        if (double.TryParse(e.Value?.ToString(), out var time))
+        {
+            await JS.InvokeVoidAsync("prtsVoicePlayer.seek", time);
+        }
+    }
+
+    private string FormatTime(double seconds)
+    {
+        if (double.IsNaN(seconds) || seconds < 0) seconds = 0;
+        var ts = TimeSpan.FromSeconds(seconds);
+        return $"{ts.Minutes:D2}:{ts.Seconds:D2}";
+    }
+
+    
+    private void GoBack()
+    {
+        Nav.NavigateTo($"/operators/{Id}");
+    }
+}

@@ -70,6 +70,42 @@ namespace Core.Interfaces
         Task<Dictionary<string, ItemData>?> GetItemTableAsync();
 
         /// <summary>
+        /// Retrieves the operator handbook & bio dossiers table (from handbook_info_table.json).
+        /// </summary>
+        /// <returns>The <see cref="HandbookInfoTable"/> object, or null if unavailable.</returns>
+        Task<HandbookInfoTable?> GetHandbookInfoTableAsync();
+
+        /// <summary>
+        /// Retrieves the fallback operator handbook & bio dossiers table from Chinese game data (Kengxxiao/ArknightsGameData).
+        /// </summary>
+        /// <returns>The <see cref="HandbookInfoTable"/> object, or null if unavailable.</returns>
+        Task<HandbookInfoTable?> GetHandbookInfoTableCNAsync();
+
+        /// <summary>
+        /// Retrieves the operator skins definition table (from skin_table.json).
+        /// </summary>
+        /// <returns>The <see cref="SkinTable"/> object, or null if unavailable.</returns>
+        Task<SkinTable?> GetSkinTableAsync();
+
+        /// <summary>
+        /// Retrieves the fallback operator skins definition table from Chinese game data.
+        /// </summary>
+        /// <returns>The <see cref="SkinTable"/> object, or null if unavailable.</returns>
+        Task<SkinTable?> GetSkinTableCNAsync();
+
+        /// <summary>
+        /// Retrieves the operator voice lines and dialogue table (from charword_table.json).
+        /// </summary>
+        /// <returns>The <see cref="CharWordTable"/> object, or null if unavailable.</returns>
+        Task<CharWordTable?> GetCharWordTableAsync();
+
+        /// <summary>
+        /// Retrieves the fallback operator voice lines and dialogue table from Chinese game data.
+        /// </summary>
+        /// <returns>The <see cref="CharWordTable"/> object, or null if unavailable.</returns>
+        Task<CharWordTable?> GetCharWordTableCNAsync();
+
+        /// <summary>
         /// Clears local and in-memory caches, synchronizing fresh game data from the remote source.
         /// </summary>
         Task ResetCache();
